@@ -1,0 +1,30 @@
+{
+  "name": "pocket-factory-map",
+  "private": true,
+  "version": "4.0.0-m0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "bench": "bun tools/bench.ts",
+    "playtest": "node tools/playtest.mjs",
+    "font": "python3 tools/font.py",
+    "pack": "python3 tools/pack.py"
+  },
+  "dependencies": {
+    "pixi.js": "^8.24.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
