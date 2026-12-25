@@ -15,3 +15,12 @@ export function chain(s: Sim, log: (m: string) => void = () => {}) {
   const m = [...s.blds.values()]; w = 0; for (const k of ['mine', 'smelt', 'bike'] as const) { while (s.stock.tube < 6 && w++ < 300) run(s, 1); const e = s.addFloor(m.find((b) => b.kind === k)!.id, k); if (e) log(e) }
   return until(5, 1500)
 }
+/** 接著 chain：開通礦山、拉銅線、做車廂 */
+export function mountain(s: Sim, log: (m: string) => void = () => {}) {
+  const until = (n: number, max = 900) => { let t = 0; while (s.order < n && t < max) { run(s, 1); t++ } log(`委託 ${n}：${t} 秒，總共 ${Math.round(s.tick / 20)} 秒，送貨員 ${s.carriers.length}，車廂 ${s.lines.map((l) => l.cabs.length)}`); return s.order >= n }
+  const wait = (it: 'ingot' | 'tube', n: number) => { let w = 0; while (s.stock[it] < n && w++ < 300) run(s, 1) }
+  if (!until(6)) return false
+  wait('tube', 10); put(s, 'station', 2, 20); road(s, [4, 21], [9, 19]); wait('tube', 10); put(s, 'station', -23, 12); put(s, 'copper', -26, 12); if (!until(7)) return false
+  put(s, 'wire', -23, 10); put(s, 'copper', -26, 9); if (!until(8)) return false
+  put(s, 'cabin', 8, 22); road(s, [8, 22], [9, 19]); return until(9, 1500)
+}
