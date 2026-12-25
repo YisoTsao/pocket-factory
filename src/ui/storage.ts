@@ -1,5 +1,5 @@
 // IndexedDB 雙槽存檔：寫入另一槽 → 讀回驗證 → 才切換指標。壞檔保留原文供下載。
-const DB = 'pocket-factory-map'
+const DB = 'pocket-factory-town'
 let dbp: Promise<IDBDatabase> | null = null
 const open = () => (dbp ??= new Promise((ok, no) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => { dbp = null; no(r.error) } }))
 async function get<T>(k: string): Promise<T | undefined> { const d = await open(); return new Promise((ok, no) => { const r = d.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => ok(r.result as T); r.onerror = () => no(r.error) }) }
@@ -10,7 +10,7 @@ export const sum = (s: string) => { let h = 2166136261; for (let i = 0; i < s.le
 
 export async function writeSave(mode: Mode, json: string): Promise<void> {
   const cur = (await get<'A' | 'B'>(`${mode}:ptr`)) ?? 'B'; const next = cur === 'A' ? 'B' : 'A'; const s = JSON.parse(json)
-  await put(`${mode}:${next}`, { json, at: Date.now(), sum: sum(json), info: { tick: s.tick, blds: s.blds.length, goal: s.goal } } satisfies Slot)
+  await put(`${mode}:${next}`, { json, at: Date.now(), sum: sum(json), info: { tick: s.tick, blds: s.blds.length, goal: s.order } } satisfies Slot)
   const back = await get<Slot>(`${mode}:${next}`); if (!back || back.json !== json) throw new Error('存檔驗證失敗')
   await put(`${mode}:ptr`, next)
 }
@@ -26,4 +26,4 @@ export const readBad = (mode: Mode) => get<string>(`${mode}:bad`)
 
 
 /** 同時只允許一個分頁寫入。 */
-export async function claimWriter(): Promise<boolean> { if (!navigator.locks) return true; return new Promise((ok) => { navigator.locks.request('pfmap-writer', { ifAvailable: true }, (l) => { ok(!!l); return l ? new Promise(() => {}) : undefined }).catch(() => ok(true)) }) }
+export async function claimWriter(): Promise<boolean> { if (!navigator.locks) return true; return new Promise((ok) => { navigator.locks.request('pftown-writer', { ifAvailable: true }, (l) => { ok(!!l); return l ? new Promise(() => {}) : undefined }).catch(() => ok(true)) }) }

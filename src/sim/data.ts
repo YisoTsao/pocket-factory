@@ -1,42 +1,29 @@
-/** 方向：0 = +x（畫面右下）、1 = +y（右上）、2 = -x（左上）、3 = -y（左下） */
-export const DX = [1, 0, -1, 0] as const
-export const DY = [0, 1, 0, -1] as const
-export const TPS = 20
-/** 輸送帶定點單位：一格 256，物品間距 64（每格 4 件），每步 16 = 每秒 1.25 格 */
-export const U = 256, GAP = 64, SPEED = 16
-
-export const ITEMS = [
-  { id: 'oreI', name: '鐵礦' }, { id: 'oreC', name: '銅礦' }, { id: 'coal', name: '煤' }, { id: 'stone', name: '石料' },
-  { id: 'ingot', name: '鐵錠' }, { id: 'cu', name: '銅錠' }, { id: 'brick', name: '耐火磚' }, { id: 'plate', name: '鐵板' },
-  { id: 'gear', name: '齒輪' }, { id: 'wire', name: '銅線' }, { id: 'screw', name: '螺絲' }, { id: 'chassis', name: '底盤' }, { id: 'sci1', name: '紅色研究匣' },
-] as const
-export type ItemId = (typeof ITEMS)[number]['id']
-export const IT = Object.fromEntries(ITEMS.map((x, i) => [x.id, i])) as Record<ItemId, number>
-
-export type Kind = 'miner' | 'furnace' | 'press' | 'mill' | 'assembler' | 'split' | 'warehouse' | 'core'
-export interface Def { name: string; w: number; d: number; /** 出料口外側那一格相對建築中心的位置（未旋轉，朝 +x） */ out?: [number, number]; note: string }
+/** 物品與工坊資料。速度單位：每層樓每分鐘 */
+export const ITEMS = ['ore', 'ingot', 'tube', 'gear', 'rubber', 'tire', 'bike'] as const
+export type Item = (typeof ITEMS)[number]
+export const INAME: Record<Item, string> = { ore: '鐵礦', ingot: '鐵錠', tube: '鋼管', gear: '齒輪', rubber: '橡膠', tire: '輪胎', bike: '腳踏車' }
+export type Craft = 'mine' | 'rubber' | 'smelt' | 'tube' | 'gear' | 'tire' | 'bike'
+export type Kind = Craft | 'house' | 'hall'
+export interface Def { name: string; size: number; in: [Item, number][]; out: Item | null; rate: number; soil?: 1 | 2; note: string }
 export const DEFS: Record<Kind, Def> = {
-  miner: { name: '採礦機', w: 3, d: 3, out: [2, 0], note: '蓋在礦脈上，礦格越多採得越快' },
-  furnace: { name: '熔爐', w: 3, d: 3, out: [2, 0], note: '自動辨認礦石種類' },
-  press: { name: '沖壓機', w: 2, d: 2, out: [1.5, -0.5], note: '做鐵板或齒輪' },
-  mill: { name: '切削機', w: 2, d: 2, out: [1.5, -0.5], note: '做螺絲或銅線' },
-  assembler: { name: '組裝廠', w: 4, d: 4, out: [2.5, -1.5], note: '把多種零件組成一件' },
-  split: { name: '分流器', w: 1, d: 1, note: '平均分到每一條接出去的輸送帶' },
-  warehouse: { name: '倉庫', w: 4, d: 3, note: '收下任何物品' },
-  core: { name: '總部', w: 6, d: 6, note: '收下任何物品，計入目標' },
+  mine: { name: '鐵礦場', size: 3, in: [], out: 'ore', rate: 20, soil: 1, note: '只能蓋在灰色的礦地上' },
+  rubber: { name: '膠園', size: 3, in: [], out: 'rubber', rate: 20, soil: 2, note: '只能蓋在褐色的沃土上' },
+  smelt: { name: '熔鐵坊', size: 3, in: [['ore', 1]], out: 'ingot', rate: 30, note: '把鐵礦熔成鐵錠' },
+  tube: { name: '軋管坊', size: 2, in: [['ingot', 1]], out: 'tube', rate: 30, note: '把鐵錠壓成鋼管' },
+  gear: { name: '齒輪坊', size: 2, in: [['ingot', 2]], out: 'gear', rate: 15, note: '用 2 個鐵錠做 1 個齒輪' },
+  tire: { name: '輪胎坊', size: 2, in: [['rubber', 1]], out: 'tire', rate: 20, note: '把橡膠做成輪胎' },
+  bike: { name: '車行', size: 3, in: [['tube', 2], ['gear', 1], ['tire', 2]], out: 'bike', rate: 5, note: '用鋼管、齒輪和輪胎組出腳踏車' },
+  house: { name: '民宅', size: 2, in: [], out: null, rate: 0, note: '每層樓住 2 位送貨員' },
+  hall: { name: '鎮公所', size: 4, in: [], out: null, rate: 0, note: '鎮民委託的東西都送來這裡' },
 }
-export interface Recipe { id: string; name: string; at: Kind; ticks: number; in: [number, number][]; out: [number, number] }
-const r = (id: string, name: string, at: Kind, sec: number, i: [ItemId, number][], o: [ItemId, number]): Recipe => ({ id, name, at, ticks: sec * TPS, in: i.map(([k, n]) => [IT[k], n]), out: [IT[o[0]], o[1]] })
-/** 數值與規格書「配方表」的階段 1 相同 */
-export const RECIPES: Recipe[] = [
-  r('iron', '鐵錠', 'furnace', 2, [['oreI', 1]], ['ingot', 1]), r('copper', '銅錠', 'furnace', 2, [['oreC', 1]], ['cu', 1]), r('brick', '耐火磚', 'furnace', 3, [['stone', 2]], ['brick', 1]),
-  r('plate', '鐵板', 'press', 2, [['ingot', 1]], ['plate', 1]), r('gear', '齒輪', 'press', 2, [['ingot', 2]], ['gear', 1]),
-  r('screw', '螺絲', 'mill', 2, [['ingot', 1]], ['screw', 4]), r('wire', '銅線', 'mill', 1, [['cu', 1]], ['wire', 2]),
-  r('chassis', '底盤', 'assembler', 6, [['plate', 2], ['gear', 1], ['screw', 4]], ['chassis', 1]), r('sci1', '紅色研究匣', 'assembler', 6, [['gear', 1], ['wire', 2]], ['sci1', 1]),
-]
-export const RID = Object.fromEntries(RECIPES.map((x, i) => [x.id, i])) as Record<string, number>
-export const recipesOf = (k: Kind) => RECIPES.map((x, i) => [x, i] as const).filter(([x]) => x.at === k)
-/** 採礦機滿 9 格礦時每分鐘 60 件 */
-export const MINE_TICKS = 20
-export const STATUS = ['run', 'starve', 'block', 'noore', 'idle'] as const
-export type Status = 0 | 1 | 2 | 3 | 4
+export const TPS = 20
+export const MAXF = 3
+export const FLOOR_TUBES = 6
+export const HOUSE_INGOTS = 10
+export const LOAD = 4
+export const LOAD_SEC = 1.6
+export const WALK = 1.9
+export const RIDE = 3.8
+/** 一樓是 base 時，樓上可以放哪些工坊。大機器放不進小工坊；礦場和膠園只能往上加自己 */
+export const upper = (base: Kind): Craft[] => (base === 'mine' || base === 'rubber' ? [base] : base === 'smelt' || base === 'bike' ? ['smelt', 'tube', 'gear', 'tire', 'bike'] : base === 'tube' || base === 'gear' || base === 'tire' ? ['tube', 'gear', 'tire'] : [])
+export const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1]

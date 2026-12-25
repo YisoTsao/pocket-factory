@@ -52,15 +52,8 @@ def press():
     for i in range(-2,3): b.box(i*.17,-.43,1.2,.07,.03,.18,'dark',0,)
     b.box(0,0,.66,.8,.9,.1,'steelD',.02); b.box(0,0,.76,.5,.5,.05,'iron',.01)
     b.gear(.86,.1,2.1,.4,.1,'must','X',10); b.box(0,-.54,1.98,.7,.05,.28,'glassW',.02); lamp(b,-.6,-.3,2.4)
-    port(b,-.9,-.5,'-x'); port(b,.9,-.5,'+x',True)
+    port(b,-.9,0,'-x'); port(b,.9,0,'+x',True)
     return b.mesh('press')
-def mill():
-    b=B(); pad(b,2,2); b.box(0,.05,.12,1.55,1.35,.6,'teal',.07); b.box(-.45,.15,.7,.62,1.1,.95,'mint',.09); b.box(-.45,.15,1.62,.7,1.2,.1,'cream',.03); b.cyl(-.06,.1,1.15,.3,.2,'steel','X'); b.gear(.1,.1,1.15,.34,.09,'must','X',12)
-    b.cyl(.42,.1,1.15,.1,.62,'iron','X'); b.box(.68,.1,.7,.2,.5,.62,'mint',.05); b.box(.3,-.32,.7,.5,.3,.22,'dark',.04); b.cyl(.3,-.32,.92,.05,.2,'steel'); b.box(-.45,-.42,.95,.42,.05,.36,'glassW',.02); lamp(b,-.65,.55,1.7); port(b,-.9,-.5,'-x'); port(b,.9,-.5,'+x',True); return b.mesh('mill')
-def split1():
-    b=B(); b.box(0,0,0,.98,.98,.2,'teal',.02); b.box(0,0,.18,.8,.8,.42,'mint',.09); b.box(0,0,.58,.62,.62,.08,'must',.03)
-    for a in range(4): b.X=Matrix.Rotation(a*PI/2,4,'Z'); b.box(.4,0,.2,.06,.5,.28,'rubber',.01); b.box(.12,0,.655,.2,.09,.015,'dark',0); b.X=Matrix()
-    return b.mesh('split1')
 def roofunit(b,x,y,z):
     b.box(x,y,z,.55,.55,.3,'steel',.05); b.cyl(x,y,z+.3,.19,.05,'dark',bev=0)
 def assembler():
@@ -304,12 +297,6 @@ def item(k):
     elif k=='oreI': [b.sph(x,y,.08,.12,'oreI',ico=1,jit=.12,seed=i) for i,(x,y) in enumerate(((0,.08),(.13,-.06),(-.12,-.05)))]
     elif k=='oreC': [b.sph(x,y,.08,.12,'oreC',ico=1,jit=.12,seed=i) for i,(x,y) in enumerate(((0,.08),(.13,-.06),(-.12,-.05)))]
     elif k=='coal': [b.sph(x,y,.08,.12,'coal',ico=1,jit=.12,seed=i) for i,(x,y) in enumerate(((0,.08),(.13,-.06),(-.12,-.05)))]
-    elif k=='stone': [b.sph(x,y,.08,.12,'conc',ico=1,jit=.12,seed=i) for i,(x,y) in enumerate(((0,.08),(.13,-.06),(-.12,-.05)))]
-    elif k=='brick': b.box(0,-.07,0,.38,.16,.12,'brick',.02); b.box(0,.1,0,.38,.16,.12,'terra',.02); b.box(0,.01,.12,.38,.16,.12,'brick',.02)
-    elif k=='wire': b.cyl(0,0,0,.17,.05,'wood'); b.cyl(0,0,.04,.13,.16,'copper',bev=0); [b.torus(0,0,.06+i*.035,.135,.018,'copper') for i in range(4)]; b.cyl(0,0,.2,.17,.05,'wood')
-    elif k=='screw': [(b.cyl(x,y,0,.035,.2,'iron',bev=0,seg=10),b.cyl(x,y,.18,.075,.06,'steel',seg=6)) for x,y in((0,.09),(.11,-.05),(-.1,-.06))]
-    elif k=='chassis': b.box(0,0,.08,.42,.26,.08,'mint',.02); b.box(0,0,.16,.2,.18,.06,'must',.02); [b.cyl(x,y,.08,.075,.06,'dark','Y',seg=14) for x in(-.13,.13) for y in(-.14,.14)]
-    elif k=='sci1': b.cyl(0,0,0,.13,.05,'dark'); b.cyl(0,0,.05,.12,.22,'red'); b.cyl(0,0,.27,.13,.05,'must'); b.sph(0,0,.34,.05,'white')
     elif k=='pcb': b.box(0,0,0,.4,.32,.05,'pcb',.01); b.box(0,0,.05,.15,.15,.05,'dark',.01); b.box(.13,.08,.05,.06,.06,.06,'gold',0); b.box(-.13,-.08,.05,.05,.12,.04,'gold',0)
     elif k=='chip': b.box(0,0,0,.34,.34,.08,'dark',.02); b.box(0,0,.08,.18,.18,.03,'glowC',.01)
     elif k=='motor': b.cyl(0,0,.14,.14,.32,'copper','X'); b.cyl(.2,0,.14,.04,.14,'steel','X',bev=0); b.box(0,0,0,.24,.22,.05,'dark',.01)

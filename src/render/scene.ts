@@ -1,125 +1,178 @@
 import 'pixi.js/unsafe-eval'
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js'
-import { DEFS, DX, DY, type Kind } from '../sim/data'
-import { BIOME, N, OK, ORE, TREES, TREE_KINDS, Z, idx, inside } from '../sim/map'
-import { outPort, Sim, size } from '../sim/sim'
-import type { Path } from '../sim/route'
-import type { Frame, Topo } from '../worker/protocol'
-import { HX, HY, HZ, FRAME_FLOATS } from '../worker/view'
-import { A, badgeTex, cloudTex, load, loadAll, puffTex, type Tex } from './assets'
-import { BeltMesh, ItemMesh } from './meshes'
+import { DEFS, DX, DY, type Craft, type Item, type Kind } from '../sim/data'
+import { FIX, FOUNT, N, PLAZA, SOIL, TREES, idx, inside } from '../sim/map'
+import type { Bld, Ev, FloorKind, Sim } from '../sim/sim'
+import { A, bubbleTex, cloudTex, load, loadAll, softTex, type Spr } from './assets'
 
-export type Ghost =
-  | { k: 'bld'; kind: Kind; x: number; y: number; r: number; ok: boolean }
-  | { k: 'belt'; path: Path; ok: boolean }
-  | { k: 'rect'; x0: number; y0: number; x1: number; y1: number }
-  | null
-const TOP: Record<Kind, number> = { miner: 1.9, furnace: 1.6, press: 1.5, mill: 1.3, assembler: 1.7, split: 0.4, warehouse: 1.6, core: 2.4 }
-export const sprName = (k: Kind, r: number) => `${k === 'split' ? 'split1' : k}_${k === 'core' ? 0 : r}`
-export const MINZ = 0.3, MAXZ = 2
-const shape = (d: number, e: number) => (e === d ? d : e === (d + 3) % 4 ? 4 + e : e === (d + 1) % 4 ? 8 + e : d)
+export const HX = 32, HY = 16, HZ = 39.2, FH = 0.92
+export const MAXZ = 2
+const GW = 3840, GH = 2160
+export type Ghost = { k: 'bld'; kind: Kind; x: number; y: number; ok: boolean } | { k: 'road'; path: number[]; ok: boolean } | { k: 'rect'; x0: number; y0: number; x1: number; y1: number } | null
+const topOf = (k: Kind, f: number) => (k === 'mine' ? 2.6 + 0.75 * (f - 1) : k === 'rubber' ? 1.1 + 1.22 * (f - 1) : k === 'hall' ? 4.2 : 0.1 + f * FH + (k === 'smelt' ? 0.9 : 0.65))
+interface BV { c: Container; sh: Sprite | null; key: string; pop: number; bub: Container | null; bk: string; puff: number; glow: Sprite; bad: number }
+interface CV { c: Container; body: Sprite; it: Sprite; x: number; y: number; t: number }
+interface Walk { s: Sprite; a: number; b: number; p: number; d: number; v: number; ride: boolean; o: number; stop: number; k: number }
 
 export class Scene {
-  app = new Application(); tex!: Tex; mirror = new Sim(); topo: Topo | null = null
-  cam = { x: 120 * 2 * HX, y: 0, z: 1 }; minZ = MINZ
-  private world = new Container(); private ground = new Container(); private chunkL = new Container(); private objs = new Container(); private clouds = new Container(); private over = new Graphics(); private gridG = new Graphics(); private ghostL = new Container(); private badgeL = new Container(); private fx = new Container()
-  private belts!: BeltMesh; private items!: ItemMesh; private map!: Sprite
-  private chunks = new Map<string, { s: Sprite | null; used: number; busy: boolean }>(); private busy = 0
-  private trees: { s: Sprite; i: number; sx: number; sy: number; d: number }[] = []; private bs = new Map<number, { s: Sprite; sx: number; sy: number; d: number; kind: Kind; badge: Sprite | null; st: number; h: number; puff: number }>(); private badges: Texture[] = []; private puff!: Texture; private puffs: { s: Sprite; life: number; vx: number }[] = []
-  private frameAt = 0; private step = 50; private tick = 0; private moved = true; private t = 0; private sel = 0; private pop = new Map<number, number>()
-  onView: (r: [number, number, number, number]) => void = () => {}; onFrame: (dt: number, real: number) => void = () => {}; lowMotion = false; treesOn = true
+  app = new Application(); spr!: Record<string, Spr>; sim!: Sim
+  cam = { x: 1280, y: 0, z: 1 }; private t = 0; private moved = true; private topo = -1; private stage = -1; lowMotion = false; night = 0; dayT = 0
+  private world = new Container(); private ground = new Container(); private roadG = new Graphics(); private gridG = new Graphics(); private shL = new Container(); private objs = new Container({ sortableChildren: true }); private fx = new Container(); private over = new Graphics(); private linkL = new Container(); private ghostL = new Container(); private bubL = new Container(); private clouds = new Container()
+  private dark = new Graphics(); private glowW = new Container(); private lampGlow = new Container(); private bldGlow = new Container()
+  private bv = new Map<number, BV>(); private cv = new Map<number, CV>(); private walks: Walk[] = []; private trees: { s: Sprite; i: number }[] = []; private lamps = new Container(); private deco: Sprite[] = []; private spin!: Sprite; private puffs: { s: Sprite; life: number; vx: number; vy: number; k: number; r: number }[] = []; private hops: { s: Sprite; a: [number, number]; b: [number, number]; t: number }[] = []
+  private links = new Map<string, number>(); private soft!: Texture; private warm!: Texture; private bubT: Texture[] = []; private sel = 0; private linkAt = 0; private bubAt = 0; private flags = new Graphics()
+  onFrame: (dt: number) => void = () => {}; onView: () => void = () => {}
 
-  async init(el: HTMLElement, prog: (p: number) => void) {
-    await this.app.init({ resizeTo: el, background: A.sea, antialias: false, autoDensity: true, resolution: Math.min(2, window.devicePixelRatio || 1), preference: 'webgl', powerPreference: 'high-performance' })
-    el.appendChild(this.app.canvas); this.app.stage.eventMode = 'none'; this.tex = await loadAll(prog)
-    this.map = new Sprite(new Texture({ source: this.tex.map })); this.map.position.set(0, -4096); this.map.scale.set(4)
-    this.belts = new BeltMesh(this.tex.belts, A.belt[0], A.belt[1]); this.items = new ItemMesh(this.tex.items, FRAME_FLOATS / 5)
-    this.ground.addChild(this.map, this.chunkL); this.world.addChild(this.ground, this.gridG, this.belts.mesh, this.items.mesh, this.objs, this.fx, this.clouds, this.over, this.ghostL, this.badgeL); this.app.stage.addChild(this.world)
-    this.puff = puffTex(); this.badges = [Texture.EMPTY, badgeTex(1), badgeTex(2), badgeTex(3)]
-    const T = TREES as number[]; for (let k = 0; k < T.length; k += 4) { const i = idx(T[k]!, T[k + 1]!); const a = this.tex.spr[`${TREE_KINDS[T[k + 2]!]}_${T[k + 3]! % 3}`]; if (!a) continue; const s = new Sprite(a.t); s.anchor.set(a.ax, a.ay); s.scale.set(0.5); const [sx, sy] = this.px(T[k]! + 0.5, T[k + 1]! + 0.5); s.position.set(sx, sy); this.trees.push({ s, i, sx, sy, d: T[k]! - T[k + 1]! }) }
-    const ct = cloudTex(); for (let k = 0; k < 9; k++) { const s = new Sprite(ct); s.anchor.set(0.5); s.scale.set(5 + (k % 3) * 1.6); s.alpha = 0.32; s.position.set(1500 + ((k * 4700) % 13000), -3000 + ((k * 2300) % 6200)); this.clouds.addChild(s) }
-    this.app.ticker.add((tk) => this.frame(tk.deltaMS, tk.elapsedMS)); this.app.renderer.on('resize', () => { this.moved = true })
+  async init(el: HTMLElement, sim: Sim, prog: (p: number) => void) {
+    this.sim = sim; await this.app.init({ resizeTo: el, background: 0x7db354, antialias: true, autoDensity: true, resolution: Math.min(2, window.devicePixelRatio || 1), preference: 'webgl', powerPreference: 'high-performance' })
+    el.appendChild(this.app.canvas); this.app.stage.eventMode = 'none'; const L = await loadAll(prog); this.spr = L.spr
+    const g = new Sprite(new Texture({ source: L.g })); g.setSize(GW, GH); this.ground.addChild(g); this.ground.position.set(1280 - GW / 2, -GH / 2); const k = GW / A.gw
+    for (let y = 0; y < A.gh; y += A.gc) for (let x = 0; x < A.gw; x += A.gc) void load(`g${x / A.gc}_${y / A.gc}.webp`).then((s) => { const q = new Sprite(new Texture({ source: s })); q.position.set(Math.max(0, x - 1) * k, Math.max(0, y - 1) * k); q.scale.set(k); this.ground.addChild(q) }, () => {})
+    this.soft = softTex('255,255,255'); this.warm = softTex('255,196,96'); this.bubT = [bubbleTex(0), bubbleTex(1), bubbleTex(2)]
+    this.world.addChild(this.ground, this.roadG, this.gridG, this.shL, this.objs, this.flags, this.fx, this.clouds, this.over, this.linkL, this.ghostL, this.bubL); this.glowW.addChild(this.lampGlow, this.bldGlow); this.dark.blendMode = 'multiply'; this.glowW.blendMode = 'add'; this.world.removeChild(this.bubL); this.app.stage.addChild(this.world, this.dark, this.glowW, this.bubL)
+    for (const t of TREES) { const i = idx(t.x, t.y), n = t.k === 'o' ? `rock_${t.v % 3}` : t.k === 'f' ? `sap_${t.v % 3}` : `${['t_leaf1', 't_leaf3', 't_pink', 't_leaf2', 't_leaf1', 't_pine'][t.v % 6]}_${t.v % 3}`; if (this.spr[n]) { const s = this.mk(n, t.x + 0.5 + t.dx, t.y + 0.5 + t.dy); this.objs.addChild(s); this.trees.push({ s, i }) } }
+    const F = FOUNT.x + 1, G = FOUNT.y + 1; this.objs.addChild(this.mk('fount', F, G)); this.spin = this.mk('spin_0', F, G); this.spin.zIndex += 0.1; this.objs.addChild(this.spin)
+    for (const [x, y, s] of [[16.6, 21.55, 1], [23.4, 21.55, 1], [16.6, 16.45, 1], [23.4, 16.45, 1]] as const) { const b = this.mk('bench', x, y); b.scale.x *= s; this.objs.addChild(b) }
+    this.lamps = new Container(); const ct = cloudTex(); for (let q = 0; q < 6; q++) { const s = new Sprite(ct); s.anchor.set(0.5); s.scale.set(3 + (q % 3)); s.alpha = 0.26; s.position.set(-400 + q * 640, -800 + ((q * 733) % 1600)); this.clouds.addChild(s) }
+    this.app.ticker.add((tk) => this.frame(Math.min(100, tk.deltaMS))); this.app.renderer.on('resize', () => { this.pan(0, 0) })
   }
+  reset(sim: Sim) { this.sim = sim; for (const b of this.bv.values()) this.kill(b); this.bv.clear(); for (const c of this.cv.values()) c.c.destroy({ children: true }); this.cv.clear(); this.links.clear(); this.topo = this.stage = -1; this.sel = 0; for (const w of this.walks) w.s.destroy(); this.walks = [] }
+  private kill(b: BV) { b.c.destroy({ children: true }); b.sh?.destroy(); b.bub?.destroy({ children: true }); b.glow.destroy() }
+  private mk(n: string, x: number, y: number, z = 0) { const a = this.spr[n]!, s = new Sprite(a.t); s.anchor.set(a.ax, a.ay); s.scale.set(0.5); const [u, v] = this.px(x, y, z); s.position.set(u, v); s.zIndex = x - y; return s }
   get w() { return this.app.screen.width } get h() { return this.app.screen.height }
-  /** 格座標 → 世界畫面座標（含地面高度） */
-  px(x: number, y: number, z?: number): [number, number] { const i = idx(Math.min(N - 1, Math.max(0, x | 0)), Math.min(N - 1, Math.max(0, y | 0))); return [(x + y) * HX, (x - y) * HY - (z ?? Z[i]!) * HZ] }
-  toScreen(x: number, y: number) { const [a, b] = this.px(x, y); return { x: (a - this.cam.x) * this.cam.z + this.w / 2, y: (b - this.cam.y) * this.cam.z + this.h / 2 } }
+  px(x: number, y: number, z = 0): [number, number] { return [(x + y) * HX, (x - y) * HY - z * HZ] }
+  toScreen(x: number, y: number, z = 0) { const [a, b] = this.px(x, y, z); return { x: (a - this.cam.x) * this.cam.z + this.w / 2, y: (b - this.cam.y) * this.cam.z + this.h / 2 } }
   private un(px: number, py: number, z: number): [number, number] { const a = ((px - this.w / 2) / this.cam.z + this.cam.x) / HX, b = ((py - this.h / 2) / this.cam.z + this.cam.y + z * HZ) / HY; return [(a + b) / 2, (a - b) / 2] }
-  tileAt(px: number, py: number): [number, number] { for (let z = 2.6; z > 0; z -= 0.1) { const [x, y] = this.un(px, py, z); const i = [Math.floor(x), Math.floor(y)] as [number, number]; if (inside(...i) && Z[idx(...i)]! >= z - 0.05) return i } const [x, y] = this.un(px, py, 0); return [Math.floor(x), Math.floor(y)] }
-  /** 點到哪座建築（含建築的高度） */
-  pick(px: number, py: number): number { for (let z = 5; z >= 0; z -= 0.12) { const [x, y] = this.un(px, py, z); const a = Math.floor(x), b = Math.floor(y); if (!inside(a, b)) continue; const id = this.mirror.occ[idx(a, b)]!; if (!id) continue; const q = this.mirror.blds.get(id); if (q && z <= Z[idx(a, b)]! + TOP[q.kind]) return id } return 0 }
+  tileAt(px: number, py: number): [number, number] { const [x, y] = this.un(px, py, 0); return [Math.floor(x), Math.floor(y)] }
+  pick(px: number, py: number): number { for (let z = 4.5; z >= 0; z -= 0.12) { const [x, y] = this.un(px, py, z), a = Math.floor(x), b = Math.floor(y); if (!inside(a, b)) continue; const q = this.sim.blds.get(this.sim.occ[idx(a, b)]!); if (q && z <= topOf(q.kind, q.floors.length)) return q.id } return 0 }
 
   // ---------- 鏡頭 ----------
-  pan(dx: number, dy: number) { this.cam.x -= dx / this.cam.z; this.cam.y -= dy / this.cam.z; this.clamp() }
-  zoomAt(px: number, py: number, f: number) { const z = Math.max(this.minZ, Math.min(MAXZ, this.cam.z * f)); const ax = (px - this.w / 2) / this.cam.z + this.cam.x, ay = (py - this.h / 2) / this.cam.z + this.cam.y; this.cam.z = z; this.cam.x = ax - (px - this.w / 2) / z; this.cam.y = ay - (py - this.h / 2) / z; this.clamp() }
-  center(x: number, y: number, z?: number) { const [a, b] = this.px(x, y); this.cam.x = a; this.cam.y = b; if (z) this.cam.z = z; this.clamp() }
-  private clamp() { this.cam.x = Math.max(600, Math.min(14760, this.cam.x)); this.cam.y = Math.max(-3700, Math.min(3700, this.cam.y)); this.moved = true }
-  rect(m = 0): [number, number, number, number] { const w = this.w / 2 / this.cam.z + m, h = this.h / 2 / this.cam.z + m; return [this.cam.x - w, this.cam.y - h, this.cam.x + w, this.cam.y + h] }
+  get minZ() { return Math.max(0.42, this.w / GW, this.h / GH) }
+  pan(dx: number, dy: number) { const c = this.cam; c.z = Math.max(c.z, this.minZ); c.x -= dx / c.z; c.y -= dy / c.z; const w = this.w / 2 / c.z, h = this.h / 2 / c.z; c.x = Math.max(1280 - GW / 2 + w, Math.min(1280 + GW / 2 - w, c.x)); c.y = Math.max(-GH / 2 + h, Math.min(GH / 2 - h, c.y)); this.moved = true }
+  zoomAt(px: number, py: number, f: number) { const c = this.cam, z = Math.max(this.minZ, Math.min(MAXZ, c.z * f)), ax = (px - this.w / 2) / c.z + c.x, ay = (py - this.h / 2) / c.z + c.y; c.z = z; c.x = ax - (px - this.w / 2) / z; c.y = ay - (py - this.h / 2) / z; this.pan(0, 0) }
+  center(x: number, y: number, z?: number) { const [a, b] = this.px(x, y); this.cam.x = a; this.cam.y = b; if (z) this.cam.z = z; this.pan(0, 0) }
 
-  // ---------- 資料 ----------
-  setTopo(t: Topo) {
-    const first = !this.topo || this.topo.bench !== t.bench; this.topo = t; const m = this.mirror; m.belt.fill(-1); m.occ.fill(0); m.blds.clear()
-    const B = t.belts, n = B.length / 3, ord = Array.from({ length: n }, (_, k) => k).sort((a, b) => (B[a * 3]! % N) - ((B[a * 3]! / N) | 0) - (B[b * 3]! % N) + ((B[b * 3]! / N) | 0)), d = new Float32Array(n * 3)
-    ord.forEach((k, q) => { const i = B[k * 3]!, dd = B[k * 3 + 1]!; m.belt[i] = dd; const [sx, sy] = this.px((i % N) + 0.5, ((i / N) | 0) + 0.5, t.bench ? Z[i] : undefined); d[q * 3] = sx; d[q * 3 + 1] = sy; d[q * 3 + 2] = shape(dd, B[k * 3 + 2]!) }); this.belts.set(d, n)
-    const seen = new Set<number>()
-    for (const b of t.blds) {
-      seen.add(b.id); m.blds.set(b.id, { ...b, inv: [], out: 0, prog: 0, st: 4, turn: 0, oreN: 0 }); const [w, h] = size(b.kind, b.r); for (let j = b.y; j < b.y + h; j++) for (let i = b.x; i < b.x + w; i++) m.occ[idx(i, j)] = b.id
-      if (this.bs.has(b.id)) continue; const a = this.tex.spr[sprName(b.kind, b.r)]!, s = new Sprite(a.t); s.anchor.set(a.ax, a.ay); s.scale.set(0.5); const [sx, sy] = this.px(b.x + w / 2, b.y + h / 2); s.position.set(sx, sy); this.bs.set(b.id, { s, sx, sy, d: b.x + w / 2 - b.y - h / 2, kind: b.kind, badge: null, st: -1, h: TOP[b.kind], puff: Math.random() }); if (!first) this.pop.set(b.id, 0)
+  // ---------- 地圖與建築 ----------
+  private rebuild() {
+    const s = this.sim; this.topo = s.topo; this.stage = s.order; this.roads(); for (const t of this.trees) { const x = t.i % N, y = (t.i / N) | 0, o = (a: number, b: number) => inside(a, b) && s.occ[idx(a, b)]! > 0; t.s.visible = !s.occ[t.i] && !s.road[t.i] && !o(x - 1, y) && !o(x, y + 1) && !o(x - 1, y + 1) }
+    for (const [id, v] of this.bv) if (!s.blds.has(id)) { this.puffAt(v.c.x, v.c.y, 8); this.kill(v); this.bv.delete(id) }
+    for (const b of s.blds.values()) {
+      const key = b.floors.join(); let v = this.bv.get(b.id); if (v?.key === key) continue; const fresh = this.t > 500; if (v) this.kill(v)
+      const [cx, cy] = [b.x + b.n / 2, b.y + b.n / 2], [sx, sy] = this.px(cx, cy), c = this.body(b.kind, b.floors, b.v); c.position.set(sx, sy); c.zIndex = cx - cy; this.objs.addChild(c)
+      let sh: Sprite | null = null; const n = `sh${b.n}_${b.floors.length}`; if (this.spr[n] && b.kind !== 'mine' && b.kind !== 'rubber') { sh = this.mk(n, cx, cy); this.shL.addChild(sh) }
+      const glow = new Sprite(this.warm); glow.anchor.set(0.5); glow.position.set(sx, sy - 14 - b.floors.length * 14); glow.scale.set(b.n * 1.5, b.n * 1.1); this.bldGlow.addChild(glow)
+      v = { c, sh, key, pop: fresh ? 0 : 1, bub: null, bk: '', puff: Math.random(), glow, bad: 0 }; this.bv.set(b.id, v); if (fresh) this.puffAt(sx, sy, 6)
     }
-    for (const [id, q] of this.bs) if (!seen.has(id)) { q.s.destroy(); q.badge?.destroy(); this.bs.delete(id); this.pop.delete(id) }
-    const L: { s: Sprite; d: number }[] = [...this.bs.values()]; for (const q of this.trees) if (this.treesOn && !m.occ[q.i] && m.belt[q.i]! < 0) L.push(q)
-    L.sort((a, b) => a.d - b.d); this.objs.removeChildren(); if (L.length) this.objs.addChild(...L.map((q) => q.s)); this.moved = true
+    // 路燈、市集、旗桿
+    this.lamps.destroy({ children: true }); this.lamps = new Container(); for (const q of this.deco) q.destroy(); this.deco = []; this.lampGlow.removeChildren().forEach((q) => q.destroy())
+    const put = (n: string, x: number, y: number) => { const q = this.mk(n, x, y); this.objs.addChild(q); this.deco.push(q) }
+    const lamp = (x: number, y: number) => { put('lamp', x, y); const [a, b] = this.px(x, y, 1.15), g = new Sprite(this.warm); g.anchor.set(0.5); g.position.set(a, b); g.scale.set(1.5); const h = new Sprite(this.warm); h.anchor.set(0.5); h.position.set(a, b + 45); h.scale.set(3.4, 1.8); h.alpha = 0.6; this.lampGlow.addChild(g, h) }
+    if (s.order > 0) { for (const [x, y] of [[15.2, 16.2], [24.8, 16.2], [15.2, 21.8], [24.8, 21.8]] as const) lamp(x, y); for (let i = 0; i < N * N; i++) { if (!s.road[i]) continue; const x = i % N, y = (i / N) | 0; if ((x * 2 + y * 3) % 5) continue; for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) { const j = idx(x + dx, y + dy); if (inside(x + dx, y + dy) && !s.walk(j)) { lamp(x + 0.5 + dx * 0.43, y + 0.5 + dy * 0.43); break } } } }
+    if (s.order > 2) for (const [x, y, k] of [[16.4, 19.9, 0], [16.4, 18.3, 1], [22.9, 18.4, 2], [22.9, 20.0, 0]] as const) put(`stall_${k}`, x, y)
+    this.flags.clear(); if (s.order > 4) { const P = [[15.3, 16.6], [24.6, 16.6], [24.6, 21.6], [15.3, 21.6]] as const; for (const [x, y] of P) put('pole', x, y); const cs = [0xdb4f3f, 0xf0ae3c, 0x2f7168, 0x4f7fa8]; const line = (a: readonly [number, number], b: readonly [number, number]) => { const n = 14; let q = this.px(...a, 2.15); for (let k = 1; k <= n; k++) { const t = k / n, r = this.px(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 2.15 - 1.6 * t * (1 - t)); this.flags.moveTo(...q).lineTo(...r).stroke({ width: 1.2, color: 0xfff9ea }); this.flags.poly([q[0], q[1], r[0], r[1], (q[0] + r[0]) / 2, (q[1] + r[1]) / 2 + 13]).fill(cs[k % 4]!); q = r } }; line(P[0], P[1]); line(P[1], P[2]); line(P[2], P[3]); line(P[3], P[0]); line(P[0], P[2]); line(P[1], P[3]) }
+    this.people(); this.drawOver()
   }
-  setFrame(f: Frame) { this.items.set(new Float32Array(f.buf), f.n); if (f.tick !== this.tick) { const now = performance.now(), ex = this.frameAt + this.step; this.frameAt = Math.abs(now + 8 - ex) < this.step ? ex + (now + 8 - ex) * 0.12 : now; this.belts.frame(f.tick % 8) } this.tick = f.tick; this.step = f.speed ? 50 / f.speed : 0 }
-  get shown() { return this.items.count }
-  setStatus(st: Int32Array) { for (let k = 0; k < st.length; k += 2) { const q = this.bs.get(st[k]!); if (!q || q.st === st[k + 1]) continue; q.st = st[k + 1]!; const want = q.st >= 1 && q.st <= 3 && q.kind !== 'split' ? q.st : 0; if (!want) { q.badge?.destroy(); q.badge = null } else { if (!q.badge) { q.badge = new Sprite(); q.badge.anchor.set(0.5, 1); q.badge.position.set(q.sx, q.sy - q.h * HZ); this.badgeL.addChild(q.badge) } q.badge.texture = this.badges[want]! } } }
-  select(id: number) { this.sel = id; this.drawOver() }
+  /** 把樓層和屋頂疊成一棟 */
+  private body(k: Kind, floors: FloorKind[], v: number): Container {
+    const c = new Container(), add = (n: string, z = 0) => { const a = this.spr[n]!, s = new Sprite(a.t); s.anchor.set(a.ax, a.ay); s.scale.set(0.5); s.y = -z * HZ; c.addChild(s) }
+    if (k === 'hall') add('hall'); else if (k === 'mine' || k === 'rubber') add(`${k}_${floors.length}`)
+    else { const q = (f: FloorKind) => (f === 'house' ? `h${v}` : f), n = DEFS[k].size; floors.forEach((f, i) => add(i ? `u${n}_${q(f)}` : `g_${q(f)}`, i ? 0.1 + i * FH : 0)); add(`r_${q(k as FloorKind)}`, 0.1 + floors.length * FH) } return c
+  }
+  private roads() {
+    const g = this.roadG.clear(), s = this.sim, nice = s.order > 2, W = (x: number, y: number) => inside(x, y) && s.walk(idx(x, y)), q = (x0: number, y0: number, x1: number, y1: number, c: number, a = 1) => g.poly([...this.px(x0, y0), ...this.px(x1, y0), ...this.px(x1, y1), ...this.px(x0, y1)]).fill({ color: c, alpha: a })
+    const T: [number, number][] = []; for (let i = 0; i < N * N; i++) if (s.road[i]) T.push([i % N, (i / N) | 0]); T.sort((a, b) => a[0] - a[1] - b[0] + b[1])
+    for (const [x, y] of T) q(x - 0.05, y - 0.05, x + 1.05, y + 1.05, nice ? 0xf3e8d0 : 0xb08a58, nice ? 1 : 0.55); q(PLAZA.x0 - 0.12, PLAZA.y0 - 0.12, PLAZA.x1 + 1.12, PLAZA.y1 + 1.12, 0xf3e8d0)
+    for (const [x, y] of T) { const e = 0.09; q(x + (W(x - 1, y) ? -0.01 : e), y + (W(x, y - 1) ? -0.01 : e), x + 1 - (W(x + 1, y) ? -0.01 : e), y + 1 - (W(x, y + 1) ? -0.01 : e), nice ? 0xd9c9a6 : 0xd2ab72) }
+    for (const [x, y] of T) for (let k = 0; k < (nice ? 6 : 5); k++) { const h = (x * 73 + y * 151 + k * 37) % 97; if (nice) { const u = x + 0.12 + (k % 3) * 0.27, v = y + 0.14 + (k > 2 ? 0.4 : 0) + (k % 2) * 0.05; q(u, v, u + 0.23, v + 0.3, h % 3 ? 0xcdbb95 : 0xe6d9bb, 0.75) } else { const u = x + 0.12 + (h % 10) * 0.075, v = y + 0.12 + ((h * 7) % 10) * 0.075; q(u, v, u + 0.09, v + 0.07, h % 2 ? 0xb98f58 : 0xe5c795, 0.8) } }
+    q(PLAZA.x0, PLAZA.y0, PLAZA.x1 + 1, PLAZA.y1 + 1, 0xdccba7); for (let y = PLAZA.y0; y <= PLAZA.y1; y++) for (let x = PLAZA.x0; x <= PLAZA.x1; x++) if ((x + y) % 2) q(x, y, x + 1, y + 1, 0xe8dabb); const c = this.px(FOUNT.x + 1, FOUNT.y + 1); g.ellipse(c[0], c[1], 96, 48).fill({ color: 0xf3e8d0 }).ellipse(c[0], c[1], 84, 42).fill({ color: 0xcdb98f })
+  }
 
-  // ---------- 覆蓋層 ----------
-  private poly(g: Graphics, x0: number, y0: number, x1: number, y1: number) { const p = [this.px(x0, y0, this.zc(x0, y0)), this.px(x1, y0, this.zc(x0, y0)), this.px(x1, y1, this.zc(x0, y0)), this.px(x0, y1, this.zc(x0, y0))]; return g.poly(p.flat()) }
-  private zc(x: number, y: number) { return inside(x, y) ? Z[idx(x, y)]! : 0 }
-  private arrow(g: Graphics, x: number, y: number, d: number, c: number) { const z = this.zc(x | 0, y | 0) + 0.12, u = DX[d]!, v = DY[d]!, P = (a: number, b: number) => this.px(x + u * a - v * b, y + v * a + u * b, z); g.poly([P(-0.28, 0.16), P(0.02, 0.16), P(0.02, 0.36), P(0.42, 0), P(0.02, -0.36), P(0.02, -0.16), P(-0.28, -0.16)].flat()).fill({ color: c }) }
+  // ---------- 鎮民 ----------
+  private people() {
+    const s = this.sim, want = this.lowMotion ? 6 : [8, 12, 20, 28, 36, 56][Math.min(5, s.order)]!, tiles: number[] = []; for (let i = 0; i < N * N; i++) if (s.walk(i)) tiles.push(i); while (this.walks.length > want) this.walks.pop()!.s.destroy()
+    while (this.walks.length < want) { const k = this.walks.length, ride = k < Math.min(18, s.riders), a = tiles[Math.floor(Math.random() * tiles.length)]!, q = this.mk('peep0_0', 0, 0); this.objs.addChild(q); this.walks.push({ s: q, a, b: a, p: Math.random(), d: k % 4, v: 0.45 + Math.random() * 0.45, ride, o: Math.random() * 0.56 - 0.28, stop: 0, k }) }
+    this.walks.forEach((w, k) => { w.ride = k < Math.min(18, s.riders); if (!s.walk(w.a) || !s.walk(w.b)) { w.a = w.b = tiles[Math.floor(Math.random() * tiles.length)]!; w.p = 0 } })
+  }
+  private stroll(dt: number) {
+    const s = this.sim; for (const w of this.walks) {
+      if (w.stop > 0) w.stop -= dt; else w.p += (dt / 1000) * (w.ride ? 1.8 : w.v)
+      if (w.p >= 1) { w.p = 0; w.a = w.b; const x = w.a % N, y = (w.a / N) | 0, L = [0, 1, 3, 2].map((q) => (w.d + q) % 4).filter((d) => inside(x + DX[d]!, y + DY[d]!) && s.walk(idx(x + DX[d]!, y + DY[d]!))), P = L.filter((d) => d !== (w.d + 2) % 4); const pz = FIX[w.a] === 1; if (pz && !w.ride && Math.random() < 0.2) w.stop = 1500 + Math.random() * 5000; const M = P.length ? P : L; if (!M.length) continue; w.d = Math.random() < 0.6 && M.includes(w.d) ? w.d : M[Math.floor(Math.random() * M.length)]!; w.b = idx(x + DX[w.d]!, y + DY[w.d]!) }
+      const ax = w.a % N, ay = (w.a / N) | 0, x = ax + ((w.b % N) - ax) * w.p + 0.5 + DY[w.d]! * w.o, y = ay + (((w.b / N) | 0) - ay) * w.p + 0.5 - DX[w.d]! * w.o, [u, v] = this.px(x, y), a = this.spr[w.ride ? `ride${w.k % 4}_${w.d}` : `peep${w.k % 6}_${w.d}`]!
+      if (w.s.texture !== a.t) { w.s.texture = a.t; w.s.anchor.set(a.ax, a.ay) } w.s.position.set(u, v - (w.stop > 0 || w.ride ? 0 : Math.abs(Math.sin(this.t / 110 + w.k)) * 1.6)); w.s.zIndex = x - y; w.s.visible = this.cam.z > 0.4
+    }
+  }
+  private carriers(dt: number) {
+    const s = this.sim; for (const [id, v] of this.cv) if (!s.carriers.some((c) => c.id === id)) { v.c.destroy({ children: true }); this.cv.delete(id) }
+    for (const c of s.carriers) {
+      let v = this.cv.get(c.id); if (!v) { v = { c: new Container(), body: new Sprite(), it: new Sprite(), x: -1, y: 0, t: 0 }; v.body.scale.set(0.56); v.it.anchor.set(0.5); v.it.scale.set(0.21); v.c.addChild(v.body, v.it); this.objs.addChild(v.c); this.cv.set(c.id, v) }
+      const home = c.st === 'idle' && c.a >= 0 && s.blds.has(c.home) && s.field(c.home)[c.a] === 0; v.c.visible = c.a >= 0 && !home; if (!v.c.visible) { v.x = -1; continue }
+      const ax = c.a % N, ay = (c.a / N) | 0, busy = c.wait || c.st === 'load' || c.st === 'unload' || c.st === 'idle', q = busy ? ((c.id % 5) - 2) * 0.15 : 0, tx = ax + ((c.b % N) - ax) * c.p + 0.5 + DY[c.d]! * 0.2 + DX[c.d]! * q, ty = ay + (((c.b / N) | 0) - ay) * c.p + 0.5 - DX[c.d]! * 0.2 + DY[c.d]! * q
+      if (v.x < 0) { v.x = tx; v.y = ty } const k = Math.min(1, dt * 0.014); v.x += (tx - v.x) * k; v.y += (ty - v.y) * k; v.t = busy ? 0 : v.t + dt
+      const a = this.spr[`${c.bike ? 'cyc' : 'cart'}${c.v}_${c.d}`]!; if (v.body.texture !== a.t) { v.body.texture = a.t; v.body.anchor.set(a.ax, a.ay) }
+      const [u, w] = this.px(v.x, v.y); v.c.position.set(u, w - (c.bike ? 0 : Math.abs(Math.sin(v.t / 95)) * 1.4)); v.c.zIndex = v.x - v.y; const n = c.n > 0; v.it.visible = n; if (n) { const o = c.bike ? -0.47 : 0.22, [ix, iy] = this.px(DX[c.d]! * o, DY[c.d]! * o, 0.46); v.it.position.set(ix, iy); v.it.texture = this.spr[`i_${c.item}`]!.t }
+    }
+  }
+  /** 收下模擬事件：隔牆直送、交貨、完成委託 */
+  events(L: Ev[]) {
+    for (const e of L) {
+      if (e.t === 'wall') { this.links.set(`${e.a},${e.b},${e.item}`, this.t); const a = this.sim.blds.get(e.a), b = this.sim.blds.get(e.b); if (!a || !b || this.hops.length > 40 || this.cam.z < 0.5) continue; const lo = (p: number, q: number, n: number, m: number) => (Math.max(p, q) + Math.min(p + n, q + m)) / 2, x = lo(a.x, b.x, a.n, b.n), y = lo(a.y, b.y, a.n, b.n), dx = Math.sign(b.x + b.n / 2 - a.x - a.n / 2) * (a.x + a.n === b.x || b.x + b.n === a.x ? 1 : 0), dy = Math.sign(b.y + b.n / 2 - a.y - a.n / 2) * (dx ? 0 : 1); const s = new Sprite(this.spr[`i_${e.item}`]!.t); s.anchor.set(0.5); s.scale.set(0.26); this.fx.addChild(s); this.hops.push({ s, a: this.px(x - dx * 0.55, y - dy * 0.55, 1.05), b: this.px(x + dx * 0.55, y + dy * 0.55, 1.05), t: 0 }) }
+      else if (e.t === 'got') { const [x, y] = this.px(20, 22, 0.9); this.pops(x, y, e.item, e.n) }
+      else if (e.t === 'order') { const [x, y] = this.px(20, 19, 1.5); this.confetti(x, y, e.i === 4 ? 160 : 60) }
+      else if (e.t === 'bike') { const v = this.cv.get(e.c); if (v) this.confetti(v.c.x, v.c.y - 20, 14) }
+    }
+    for (const c of this.sim.carriers) if (c.st === 'dst') this.links.set(`${c.src},${c.dst},${c.item}`, this.t)
+  }
+  private pops(x: number, y: number, it: Item, n: number) { for (let k = 0; k < Math.min(4, n); k++) { const s = new Sprite(this.spr[`i_${it}`]!.t); s.anchor.set(0.5); s.scale.set(0.24); this.fx.addChild(s); this.hops.push({ s, a: [x + 30 - k * 16, y + 16], b: [x + 14 - k * 10, y - 12], t: -k * 0.18 }); s.visible = false } }
+  private puffAt(x: number, y: number, n: number) { if (this.lowMotion) return; for (let k = 0; k < n; k++) { const s = new Sprite(this.soft); s.anchor.set(0.5); s.tint = 0xf0dfba; s.position.set(x + (Math.random() - 0.5) * 90, y + (Math.random() - 0.5) * 44); s.scale.set(0.5); this.fx.addChild(s); this.puffs.push({ s, life: 0, vx: (Math.random() - 0.5) * 60, vy: -14, k: 0, r: 700 }) } }
+  confetti(x: number, y: number, n: number) { if (this.lowMotion) return; for (let k = 0; k < n; k++) { const s = new Sprite(Texture.WHITE); s.anchor.set(0.5); s.tint = [0xdb4f3f, 0xf0ae3c, 0x3f8f80, 0x4f7fa8, 0xfff9ea][k % 5]!; s.setSize(7, 4); s.position.set(x + (Math.random() - 0.5) * 60, y); this.fx.addChild(s); const a = -Math.PI / 2 + (Math.random() - 0.5) * 2, v = 90 + Math.random() * 230; this.puffs.push({ s, life: 0, vx: Math.cos(a) * v, vy: Math.sin(a) * v, k: 1, r: 2600 }) } }
+
+  // ---------- 選取與預覽 ----------
+  select(id: number) { this.sel = id; this.drawOver() }
+  private poly(g: Graphics, x0: number, y0: number, x1: number, y1: number) { return g.poly([...this.px(x0, y0), ...this.px(x1, y0), ...this.px(x1, y1), ...this.px(x0, y1)]) }
   drawOver() {
-    const g = this.over.clear(), b = this.mirror.blds.get(this.sel); if (!b) return; const [w, d] = size(b.kind, b.r); this.poly(g, b.x, b.y, b.x + w, b.y + d).stroke({ width: 4, color: 0xfff9ea }); this.poly(g, b.x, b.y, b.x + w, b.y + d).stroke({ width: 2, color: 0xf0ae3c })
-    const o = outPort(b.kind, b.x, b.y, b.r); if (o) this.arrow(g, o[0] + 0.5, o[1] + 0.5, b.r, 0xf0ae3c)
+    const g = this.over.clear(); this.linkL.removeChildren().forEach((q) => q.destroy()); const b = this.sim.blds.get(this.sel); if (!b) return
+    this.poly(g, b.x, b.y, b.x + b.n, b.y + b.n).stroke({ width: 5, color: 0xfff9ea }); this.poly(g, b.x, b.y, b.x + b.n, b.y + b.n).stroke({ width: 2.5, color: 0xf0ae3c }); const seen = new Map<string, number>()
+    for (const [k, t] of this.links) { if (this.t - t > 45000) { this.links.delete(k); continue } const [s, d, it] = k.split(',') as [string, string, Item]; if (+s !== b.id && +d !== b.id) continue; const A1 = this.sim.blds.get(+s), B1 = this.sim.blds.get(+d); if (!A1 || !B1) continue; const pair = `${s},${d}`, o = seen.get(pair) ?? 0; seen.set(pair, o + 1)
+      const p = this.px(A1.x + A1.n / 2, A1.y + A1.n / 2, topOf(A1.kind, A1.floors.length) * 0.7), q = this.px(B1.x + B1.n / 2, B1.y + B1.n / 2, topOf(B1.kind, B1.floors.length) * 0.7), mx = (p[0] + q[0]) / 2, my = Math.min(p[1], q[1]) - 34 - Math.abs(p[0] - q[0]) * 0.1 - o * 26, col = +s === b.id ? 0xf0ae3c : 0x3fa26b; if (!o) for (const [w, c] of [[8, 0xfff9ea], [4, col]] as const) g.moveTo(...p).quadraticCurveTo(mx, my, ...q).stroke({ width: w, color: c, cap: 'round' })
+      const ix = mx * 0.5 + (p[0] + q[0]) * 0.25, iy = my * 0.5 + (p[1] + q[1]) * 0.25 - o * 14; g.circle(ix, iy, 17).fill(0xfff9ea).stroke({ width: 3, color: col }); const i = new Sprite(this.spr[`i_${it}`]!.t); i.anchor.set(0.5); i.scale.set(0.26); i.position.set(ix, iy); this.linkL.addChild(i) }
   }
   ghost(q: Ghost) {
-    for (const c of this.ghostL.removeChildren()) c.destroy(); const g = this.gridG.clear(); if (!q) return; const top = new Graphics()
-    const grid = (cx: number, cy: number, r: number) => { for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) { if (!inside(x, y) || Math.hypot(x - cx, y - cy) > r) continue; const i = idx(x, y); if (!OK[i]) { this.poly(g, x, y, x + 1, y + 1).fill({ color: 0xc6492f, alpha: 0.22 }) } else if (!this.mirror.occ[i]) this.poly(g, x, y, x + 1, y + 1).stroke({ width: 1, color: ORE[i] ? 0xf0ae3c : 0xffffff, alpha: ORE[i] ? 0.8 : 0.35 }) } }
-    if (q.k === 'bld') {
-      const [w, d] = size(q.kind, q.r); grid(q.x + (w >> 1), q.y + (d >> 1), 7); const c = q.ok ? 0x3fa26b : 0xc6492f; this.poly(top, q.x, q.y, q.x + w, q.y + d).fill({ color: c, alpha: 0.4 }).stroke({ width: 3, color: c })
-      const a = this.tex.spr[sprName(q.kind, q.r)]!, s = new Sprite(a.t); s.anchor.set(a.ax, a.ay); s.scale.set(0.5); s.alpha = 0.78; if (!q.ok) s.tint = 0xff9a86; const [sx, sy] = this.px(q.x + w / 2, q.y + d / 2, this.zc(q.x, q.y)); s.position.set(sx, sy); this.ghostL.addChild(top, s)
-      const o = outPort(q.kind, q.x, q.y, q.r); if (o) { const ar = new Graphics(); this.arrow(ar, o[0] + 0.5, o[1] + 0.5, q.r, 0xf0ae3c); this.ghostL.addChild(ar) }
-    } else if (q.k === 'belt') { const e = q.path[q.path.length - 1]; if (e) grid(e[0], e[1], 5); const c = q.ok ? 0x2f7168 : 0xc6492f; for (const [x, y, d] of q.path) { this.poly(top, x, y, x + 1, y + 1).fill({ color: c, alpha: 0.72 }); this.arrow(top, x + 0.5, y + 0.5, d, 0xffe2a0) } this.ghostL.addChild(top) }
-    else { const x0 = Math.min(q.x0, q.x1), x1 = Math.max(q.x0, q.x1), y0 = Math.min(q.y0, q.y1), y1 = Math.max(q.y0, q.y1); this.poly(top, x0, y0, x1 + 1, y1 + 1).fill({ color: 0xc6492f, alpha: 0.35 }).stroke({ width: 3, color: 0xc6492f }); this.ghostL.addChild(top) }
+    this.ghostL.removeChildren().forEach((c) => c.destroy({ children: true })); const g = this.gridG.clear(); if (!q) return; const top = new Graphics(), s = this.sim
+    const grid = (cx: number, cy: number, r: number, soil = 0) => { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = idx(x, y); if (soil && SOIL[i] === soil && !s.occ[i] && !s.road[i]) this.poly(g, x + 0.04, y + 0.04, x + 0.96, y + 0.96).fill({ color: 0xf0ae3c, alpha: 0.42 }); else if (Math.hypot(x - cx, y - cy) <= r && !s.occ[i] && !FIX[i] && !s.road[i]) this.poly(g, x, y, x + 1, y + 1).stroke({ width: 1, color: 0xffffff, alpha: 0.4 }) } }
+    if (q.k === 'bld') { const d = DEFS[q.kind], n = d.size; grid(q.x + n / 2, q.y + n / 2, 6, d.soil); const c = q.ok ? 0x3fa26b : 0xc6492f; this.poly(top, q.x, q.y, q.x + n, q.y + n).fill({ color: c, alpha: 0.4 }).stroke({ width: 3, color: c }); const b = this.body(q.kind, [q.kind as FloorKind], (q.x * 7 + q.y * 3) & 3); b.position.set(...this.px(q.x + n / 2, q.y + n / 2)); b.alpha = 0.8; if (!q.ok) b.tint = 0xff9a86; this.ghostL.addChild(top, b) }
+    else if (q.k === 'road') { const e = q.path[q.path.length - 1]; if (e !== undefined) grid(e % N, (e / N) | 0, 5); for (const i of q.path) this.poly(top, i % N, (i / N) | 0, (i % N) + 1, ((i / N) | 0) + 1).fill({ color: q.ok ? 0xf0ae3c : 0xc6492f, alpha: 0.75 }).stroke({ width: 1.5, color: 0xfff9ea }); this.ghostL.addChild(top) }
+    else { this.poly(top, Math.min(q.x0, q.x1), Math.min(q.y0, q.y1), Math.max(q.x0, q.x1) + 1, Math.max(q.y0, q.y1) + 1).fill({ color: 0xc6492f, alpha: 0.35 }).stroke({ width: 3, color: 0xc6492f }); this.ghostL.addChild(top) }
+  }
+  private bubbles() {
+    const s = this.sim; for (const b of s.blds.values()) {
+      const v = this.bv.get(b.id); if (!v || b.kind === 'hall') continue; let k = ''; const road = s.access(b).length > 0
+      if (b.kind === 'house') k = road ? '' : 'road'; else { const m = b.work.find((w) => w.st === 1 && w.miss), all = b.work.every((w) => w.st !== 0); const full = b.work.some((w) => w.st === 2); if (all && !road && !s.near(b).some((q) => q.kind !== 'house')) k = 'road'; else if (m) k = m.miss!; else if (full && all) k = road ? 'full' : 'road' }
+      v.bad = k ? (v.bk === k || v.bad < 0 ? v.bad + 400 : v.bad + 400) : 0; if (k && v.bad < 3000 && k !== 'road') k = v.bub ? k : ''; if (k === v.bk) continue; v.bk = k; v.bub?.destroy({ children: true }); v.bub = null; if (!k) continue
+      const c = new Container(), bg = new Sprite(this.bubT[k === 'road' ? 2 : k === 'full' ? 1 : 0]!); bg.anchor.set(0.5, 1); bg.scale.set(0.5); c.addChild(bg); if (k !== 'road' && k !== 'full') { const i = new Sprite(this.spr[`i_${k}`]!.t); i.anchor.set(0.5); i.scale.set(0.31); i.y = -30; c.addChild(i) } v.bub = c; this.bubL.addChild(c)
+    }
   }
 
   // ---------- 每幀 ----------
-  private frame(dt: number, real: number) {
-    this.t += dt; this.onFrame(dt, real); const c = this.cam
-    this.items.alpha(this.step ? Math.max(0, Math.min(1, (performance.now() - this.frameAt) / this.step)) : 0)
+  private frame(dt: number) {
+    this.t += dt; this.onFrame(dt); if (this.sim.topo !== this.topo || this.sim.order !== this.stage) this.rebuild(); this.carriers(dt); this.stroll(dt); const s = this.sim, c = this.cam
+    if ((this.bubAt += dt) > 400) { this.bubAt = 0; this.bubbles() } if (this.sel && (this.linkAt += dt) > 700) { this.linkAt = 0; this.drawOver() }
+    if (s.order > 1) { const a = this.spr[`spin_${Math.floor(this.t / 90) % 8}`]!; this.spin.texture = a.t; this.spin.anchor.set(a.ax, a.ay) }
+    for (const v of this.bv.values()) if (v.pop < 1) { v.pop = Math.min(1, v.pop + dt / 420); const p = v.pop, e = 1 + Math.sin(p * Math.PI * 2.4) * 0.14 * (1 - p); v.c.scale.set(2 - e, e) }
+    for (let k = this.hops.length - 1; k >= 0; k--) { const h = this.hops[k]!; h.t += dt / 620; if (h.t < 0) continue; h.s.visible = true; if (h.t >= 1) { h.s.destroy(); this.hops.splice(k, 1); continue } h.s.position.set(h.a[0] + (h.b[0] - h.a[0]) * h.t, h.a[1] + (h.b[1] - h.a[1]) * h.t - Math.sin(h.t * Math.PI) * 20); h.s.alpha = Math.min(1, (1 - h.t) * 5) }
     if (!this.lowMotion) {
-      for (const s of this.clouds.children) { s.x += dt * 0.012; if (s.x > 16200) s.x = -900 }
-      for (const [id, a] of this.pop) { const q = this.bs.get(id), n = a + dt / 260; if (!q || n >= 1) { q?.s.scale.set(0.5); this.pop.delete(id); continue } const k = 1 + Math.sin(n * Math.PI) * 0.12 * (1 - n); q.s.scale.set(0.5 * (0.7 + 0.3 * Math.min(1, n * 2)) * k); this.pop.set(id, n) }
-      const R = this.rect(80); if (c.z > 0.45) for (const q of this.bs.values()) { if (q.st !== 0 || (q.kind !== 'furnace' && q.kind !== 'miner') || q.sx < R[0] || q.sx > R[2] || q.sy < R[1] || q.sy > R[3]) continue; q.puff += dt / (q.kind === 'furnace' ? 420 : 900); if (q.puff > 1 && this.puffs.length < 90) { q.puff = 0; const s = new Sprite(this.puff); s.anchor.set(0.5); s.position.set(q.sx + (q.kind === 'furnace' ? 0 : 4), q.sy - q.h * HZ - 10); s.scale.set(0.12); this.fx.addChild(s); this.puffs.push({ s, life: 0, vx: 4 + Math.random() * 6 }) } }
-      for (let k = this.puffs.length - 1; k >= 0; k--) { const p = this.puffs[k]!; p.life += dt / 2200; if (p.life >= 1) { p.s.destroy(); this.puffs.splice(k, 1); continue } p.s.x += (p.vx * dt) / 1000; p.s.y -= (22 * dt) / 1000; p.s.scale.set(0.12 + p.life * 0.4); p.s.alpha = 0.6 * (1 - p.life) }
-      const bob = Math.sin(this.t / 320) * 2; for (const q of this.bs.values()) if (q.badge) q.badge.y = q.sy - q.h * HZ + bob
+      for (const q of this.clouds.children) { q.x += dt * 0.012; if (q.x > 3500) q.x = -1000 }
+      if (c.z > 0.42) for (const b of s.blds.values()) if (b.kind === 'smelt' && b.work.some((w) => w.on)) { const v = this.bv.get(b.id); if (!v) continue; v.puff += dt / 380; if (v.puff > 1 && this.puffs.length < 260) { v.puff = 0; const o = Math.random() < 0.6 ? [-0.75, 0.6, 1.9] : [0.15, 0.6, 1.5], [x, y] = this.px(b.x + 1.5 + o[0]!, b.y + 1.5 + o[1]!, 0.1 + b.floors.length * FH + o[2]!), p = new Sprite(this.soft); p.anchor.set(0.5); p.position.set(x, y); p.scale.set(0.15); this.fx.addChild(p); this.puffs.push({ s: p, life: 0, vx: 7 + Math.random() * 7, vy: -24, k: 2, r: 2600 }) } }
+      if (s.order > 4 && Math.random() < dt / 2600) { const [x, y] = this.px(16 + Math.random() * 8, 17 + Math.random() * 4, 3.4); this.confetti(x, y, 26) }
     }
-    if (!this.moved) return; this.moved = false
-    const res = this.app.renderer.resolution, W = this.world; W.scale.set(c.z); W.position.set(Math.round((this.w / 2 - c.x * c.z) * res) / res, Math.round((this.h / 2 - c.y * c.z) * res) / res)
-    const r = this.rect(), R = this.rect(180); for (const q of this.trees) q.s.visible = q.sx > R[0] && q.sx < R[2] && q.sy > R[1] && q.sy < R[3] + 60; for (const q of this.bs.values()) { q.s.visible = q.sx > R[0] - 200 && q.sx < R[2] + 200 && q.sy > R[1] - 200 && q.sy < R[3] + 300; if (q.badge) { q.badge.visible = c.z > 0.42 && q.s.visible; q.badge.scale.set(Math.max(0.45, 0.42 / c.z)) } }
-    this.onView([r[0] - 40, r[1] - 40, r[2] + 40, r[3] + 40]); this.stream(r)
+    for (let k = this.puffs.length - 1; k >= 0; k--) { const p = this.puffs[k]!; p.life += dt / p.r; if (p.life >= 1) { p.s.destroy(); this.puffs.splice(k, 1); continue } p.s.x += (p.vx * dt) / 1000; p.s.y += (p.vy * dt) / 1000; if (p.k === 1) { p.vy += dt * 0.22; p.vx *= 0.985; p.s.rotation += dt * 0.008; p.s.alpha = Math.min(1, (1 - p.life) * 3) } else { p.s.scale.set((p.k ? 0.15 : 0.45) + p.life * 0.75); p.s.alpha = 0.7 * (1 - p.life) } }
+    // 點亮街道之後才有夜晚
+    if (s.order > 0) this.dayT += dt; const T = (this.dayT / 1000) % 260, n = s.order > 0 ? Math.max(0, Math.min(1, (T - 170) / 14, (252 - T) / 8)) : 0; this.night = n; this.dark.visible = this.glowW.visible = n > 0.01
+    if (n > 0.01) { const m = (a: number, b: number) => Math.round(a + (b - a) * n); this.dark.clear().rect(0, 0, this.w, this.h).fill((m(255, 104) << 16) | (m(255, 122) << 8) | m(255, 190)); this.lampGlow.alpha = n; this.bldGlow.alpha = n * 0.5 }
+    const res = this.app.renderer.resolution, X = Math.round((this.w / 2 - c.x * c.z) * res) / res, Y = Math.round((this.h / 2 - c.y * c.z) * res) / res, bs = Math.max(0.75, Math.min(1.1, c.z)), bob = this.lowMotion ? 0 : Math.sin(this.t / 300) * 2
+    for (const W of [this.world, this.glowW]) { W.scale.set(c.z); W.position.set(X, Y) }
+    for (const [id, v] of this.bv) if (v.bub) { const b = s.blds.get(id); if (!b) continue; const q = this.toScreen(b.x + b.n / 2, b.y + b.n / 2, topOf(b.kind, b.floors.length)); v.bub.position.set(q.x, q.y + bob); v.bub.scale.set(bs) }
+    if (this.moved) { this.moved = false; this.onView() }
   }
-  private stream(r: [number, number, number, number]) {
-    const on = this.cam.z * this.app.renderer.resolution > 0.33; this.chunkL.visible = on; if (!on) return; const now = this.t
-    for (const [cx, cy] of A.chunks) {
-      const x = cx * 1024, y = cy * 1024 - 4096, vis = x < r[2] && x + 1024 > r[0] && y < r[3] && y + 1024 > r[1], k = `${cx}_${cy}`; let q = this.chunks.get(k); if (q?.s) q.s.visible = vis; if (!vis) continue
-      if (!q) this.chunks.set(k, (q = { s: null, used: now, busy: false })); q.used = now
-      if (!q.s && !q.busy && this.busy < 4) { q.busy = true; this.busy++; const e = q; load(`t${k}.webp`).then((src) => { const s = new Sprite(new Texture({ source: src })); s.position.set(x, y); s.setSize(1024.6, 1024.6); e.s = s; this.chunkL.addChild(s) }, () => {}).finally(() => { e.busy = false; this.busy--; this.moved = true }) }
-    }
-    if (this.chunks.size > 44) { const old = [...this.chunks].filter(([, q]) => q.s && !q.s.visible).sort((a, b) => a[1].used - b[1].used).slice(0, this.chunks.size - 44); for (const [k, q] of old) { q.s!.destroy({ texture: true, textureSource: true }); this.chunks.delete(k) } }
-  }
-  biome(x: number, y: number) { return inside(x, y) ? ['中央草原', '雪峰高地', '赤砂荒漠', '火山灰原', '孢子濕地'][BIOME[idx(x, y)]!]! : '外海' }
-  gpu() { const gl = (this.app.renderer as unknown as { gl?: WebGL2RenderingContext }).gl; if (!gl) return '不明'; const e = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) }
+  hasLink(b: Bld): { other: number; item: Item; out: boolean }[] { const L = []; for (const k of this.links.keys()) { const [s, d, it] = k.split(',') as [string, string, Item]; if (+s === b.id) L.push({ other: +d, item: it, out: true }); else if (+d === b.id) L.push({ other: +s, item: it, out: false }) } return L }
 }
-export { DEFS }
+export type { Craft }

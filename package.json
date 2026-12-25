@@ -1,13 +1,12 @@
 {
-  "name": "pocket-factory-map",
+  "name": "pocket-factory-town",
   "private": true,
-  "version": "4.0.0-m0",
+  "version": "5.0.0-p1",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "bench": "bun tools/bench.ts",
     "playtest": "node tools/playtest.mjs",
     "font": "python3 tools/font.py",
     "pack": "python3 tools/pack.py"

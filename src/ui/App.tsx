@@ -1,84 +1,84 @@
 import { useEffect, useRef, useState } from 'react'
-import { DEFS, ITEMS, MINE_TICKS, RECIPES, TPS, recipesOf, type Kind } from '../sim/data'
-import { GOALS } from '../sim/goals'
-import { TOOLS, game } from './game'
-import { toast, ui, type BenchResult, type Tool } from './store'
+import { DEFS, INAME, ITEMS, MAXF, upper, type Craft, type Item, type Kind } from '../sim/data'
+import { ORDERS } from '../sim/orders'
+import type { Bld } from '../sim/sim'
+import { FLOOR_TUBES, HOUSE_INGOTS, TOOLS, game } from './game'
+import { toast, ui, type Tool } from './store'
 
-const Ico = ({ i, s = 30 }: { i: number; s?: number }) => <img src={`./a/i_${ITEMS[i]!.id}.webp`} width={s} height={s} alt={ITEMS[i]!.name} title={ITEMS[i]!.name} draggable={false} />
-const uimg = (t: NonNullable<Tool>) => (t.k === 'belt' ? './a/u_belt.webp' : t.k === 'bld' ? `./a/u_${t.kind === 'split' ? 'split1' : t.kind}.webp` : '')
-const label = (t: NonNullable<Tool>) => (t.k === 'belt' ? '輸送帶' : t.k === 'bld' ? DEFS[t.kind].name : '拆除')
+const Ico = ({ i, s = 28 }: { i: Item; s?: number }) => <img src={`./a/i_${i}.webp`} width={s} height={s} alt={INAME[i]} title={INAME[i]} draggable={false} />
+const P = { undo: 'M8 5 3 10l5 5M3 10h10a6 6 0 0 1 0 12h-2', del: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', menu: 'M4 6h16M4 12h16M4 18h16', pause: 'M8 5v14M16 5v14', play: 'M7 4l12 8-12 8z', x: 'M5 5l14 14M19 5 5 19', home: 'M4 11l8-7 8 7M6 10v10h12V10', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', road: 'M8 3 4 21M16 3l4 18M12 4v3M12 11v3M12 18v3', man: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M5 21c0-5 3-7 7-7s7 2 7 7', ok: 'M5 13l5 5L20 6', up: 'M12 20V5M5 12l7-7 7 7' }
+const I = ({ n, s = 22 }: { n: keyof typeof P; s?: number }) => <svg viewBox="0 0 24 24" width={s} height={s} fill={n === 'play' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={P[n]} /></svg>
 const same = (a: Tool, b: Tool) => !!a && !!b && a.k === b.k && (a.k !== 'bld' || (b.k === 'bld' && a.kind === b.kind))
-const P = { rot: 'M19 8a8 8 0 1 0 1 6M19 3v5h-5', undo: 'M8 5 3 10l5 5M3 10h10a6 6 0 0 1 0 12h-2', del: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', menu: 'M4 6h16M4 12h16M4 18h16', pause: 'M8 5v14M16 5v14', play: 'M7 4l12 8-12 8z', x: 'M5 5l14 14M19 5 5 19', home: 'M4 11l8-7 8 7M6 10v10h12V10', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14' }
-const I = ({ n }: { n: keyof typeof P }) => <svg viewBox="0 0 24 24" width="22" height="22" fill={n === 'play' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={P[n]} /></svg>
+const label = (t: NonNullable<Tool>) => (t.k === 'road' ? '街道' : t.k === 'bld' ? DEFS[t.kind].name : '拆除')
 
-function Stock() {
-  const s = ui((q) => q.slow); if (!s) return null; const L = ITEMS.map((_, i) => i).filter((i) => s.stock[i]! > 0).sort((a, b) => b - a).slice(0, 6)
-  return <div className="p stock" aria-label="已交貨">{L.length ? L.map((i) => <span key={i}><Ico i={i} />{s.stock[i]!.toLocaleString()}</span>) : <span className="mute">還沒有交貨，把物品送進總部就會出現在這裡</span>}</div>
+function Top() {
+  ui((q) => q.rev); const s = game.sim, busy = s.carriers.filter((c) => c.st !== 'idle' && c.st !== 'home').length, bikes = s.carriers.filter((c) => c.bike).length
+  return <div className="p stock" aria-label="鎮公所庫存與送貨員"><span title="鐵錠：蓋民宅用"><Ico i="ingot" />{s.stock.ingot}</span><span title="鋼管：加高樓層用"><Ico i="tube" />{s.stock.tube}</span><span title="正在送貨／全部送貨員"><I n="man" s={20} />{busy}／{s.carriers.length}</span>{(bikes > 0 || s.made.bike > 0) && <span title="騎腳踏車的送貨員"><Ico i="bike" />{bikes}</span>}</div>
 }
-function Goal() {
-  const s = ui((q) => q.slow), open = ui((q) => q.goalOpen); if (!s) return null; const g = GOALS[s.goal]
-  if (!g) return <button className="p goal" onClick={() => ui.setState({ goalOpen: !open })}><b>這一版的目標都完成了</b>{open && <small>可以繼續擴建，或到選單跑效能測試</small>}</button>
-  const v = Math.min(g.n, (g.src === 'made' ? s.made : s.stock)[g.item]!)
-  return <button className="p goal" onClick={() => ui.setState({ goalOpen: !open })} aria-expanded={open}><b><Ico i={g.item} s={26} />{g.title}<em>{v} / {g.n}</em></b><i className="bar"><i style={{ width: `${(v / g.n) * 100}%` }} /></i>{open && <small>{g.how}</small>}</button>
-}
-function Mini() {
-  const c = ui((q) => q.cam), pl = ui((q) => q.place); const ref = useRef<HTMLDivElement>(null)
-  const go = (e: React.PointerEvent) => { if (e.type === 'pointermove' && !e.buttons) return; const r = ref.current!.getBoundingClientRect(), s = game.scene; s.cam.x = ((e.clientX - r.left) / r.width) * 15360; s.cam.y = ((e.clientY - r.top) / r.height) * 8192 - 4096; s.pan(0, 0) }
-  return <div className="p mini"><div ref={ref} onPointerDown={go} onPointerMove={go}><img src="./a/mini.webp" alt="小地圖" draggable={false} /><i style={{ left: `${((c.x - c.w / 2) / 15360) * 100}%`, top: `${((c.y - c.h / 2 + 4096) / 8192) * 100}%`, width: `${(c.w / 15360) * 100}%`, height: `${(c.h / 8192) * 100}%` }} /></div><span>{pl}</span></div>
+function Order() {
+  ui((q) => q.rev); const open = ui((q) => q.orderOpen), s = game.sim, o = ORDERS[s.order]
+  if (!o) return <button className="p goal" onClick={() => ui.setState({ orderOpen: !open })}><b>五個委託都完成了</b>{open && <small>腳踏車每分鐘 {s.rate('bike')} 台，已經有 {s.riders} 位鎮民騎上街。可以繼續擴建。</small>}</button>
+  const next = o.steps.findIndex((q) => !q.ok(s))
+  return <button className="p goal" onClick={() => ui.setState({ orderOpen: !open })} aria-expanded={open}><b><Ico i={o.item} s={30} />{o.title}<em>{s.got}／{o.n}</em></b><i className="bar"><i style={{ width: `${(s.got / o.n) * 100}%` }} /></i>
+    {open && <><small className="say">{o.who}：{o.say}</small>{o.steps.map((q, k) => { const ok = q.ok(s); return <small key={k} className={`stp ${ok ? 'ok' : k === next ? 'now' : ''}`}><i>{ok ? <I n="ok" s={13} /> : k + 1}</i>{q.text}</small> })}</>}</button>
 }
 function Dock() {
-  const tool = ui((q) => q.tool), touch = ui((q) => q.touch)
-  return <div className="dock" role="toolbar" aria-label="建造">
-    {TOOLS.map(({ tool: t, key }) => <button key={key} className={same(tool, t) ? 'on' : ''} aria-pressed={same(tool, t)} onClick={() => game.setTool(same(tool, t) ? null : t)} title={t.k === 'bld' ? DEFS[t.kind].note : '從出料口拉到下一座建築'}><img src={uimg(t)} alt="" draggable={false} />{label(t)}{!touch && <kbd>{key}</kbd>}</button>)}
-    <button className={`cut ${tool?.k === 'del' ? 'on' : ''}`} aria-pressed={tool?.k === 'del'} onClick={() => game.setTool(tool?.k === 'del' ? null : { k: 'del' })}><I n="del" />拆除{!touch && <kbd>X</kbd>}</button>
-  </div>
+  const tool = ui((q) => q.tool), touch = ui((q) => q.touch); ui((q) => q.rev)
+  return <div className="dock" role="toolbar" aria-label="建造">{TOOLS.map(({ tool: t, key }) => <button key={key} className={same(tool, t) ? 'on' : ''} aria-pressed={same(tool, t)} onClick={() => game.setTool(same(tool, t) ? null : t)} title={t.k === 'bld' ? DEFS[t.kind].note : '鋪街道，讓送貨員走得到'}>{t.k === 'bld' ? <img src={`./a/u_${t.kind}.webp`} alt="" draggable={false} /> : <I n="road" s={36} />}{label(t)}{t.k === 'bld' && t.kind === 'house' && <u className={game.sim.stock.ingot < HOUSE_INGOTS ? 'no' : ''}><Ico i="ingot" s={16} />{HOUSE_INGOTS}</u>}{!touch && <kbd>{key}</kbd>}</button>)}
+    <button className={tool?.k === 'del' ? 'on' : ''} aria-pressed={tool?.k === 'del'} onClick={() => game.setTool(tool?.k === 'del' ? null : { k: 'del' })}><I n="del" s={34} />拆除{!touch && <kbd>X</kbd>}</button></div>
 }
 function Acts() {
-  const tool = ui((q) => q.tool), p = ui((q) => q.pending), touch = ui((q) => q.touch), un = ui((q) => q.slow?.canUndo); if (!tool) return un ? <div className="acts"><button className="p sq" onClick={() => void game.undo()} aria-label="復原"><I n="undo" /></button></div> : null
-  return <div className="acts">{p && <span className={`p hint ${p.bad ? 'no' : ''}`}>{p.text}</span>}{un && <button className="p sq" onClick={() => void game.undo()} aria-label="復原"><I n="undo" /></button>}{tool.k !== 'del' && <button className="p sq" onClick={() => game.rotate()} aria-label="旋轉"><I n="rot" /></button>}<button className="p" onClick={() => game.cancel()}>取消</button>{touch && <button className="p yes" disabled={!p?.ok} onClick={() => void game.commit()}>{tool.k === 'del' ? '確認拆除' : '確認建造'}</button>}</div>
+  const tool = ui((q) => q.tool), p = ui((q) => q.pending), touch = ui((q) => q.touch); ui((q) => q.rev); const un = game.sim.canUndo && <button className="p sq" onClick={() => game.undo()} aria-label="復原"><I n="undo" /></button>; if (!tool) return un ? <div className="acts">{un}</div> : null
+  return <div className="acts">{p && <span className={`p hint ${p.bad ? 'no' : ''}`}>{p.text}</span>}{un}<button className="p" onClick={() => game.cancel()}>取消</button>{touch && tool.k !== 'road' && <button className="p yes" disabled={!p?.ok} onClick={() => game.commit()}>{tool.k === 'del' ? '確認拆除' : '確認建造'}</button>}</div>
 }
-const why = (k: Kind, st: number, need: string, ore: number) => (st === 0 ? '運作中' : st === 2 ? (k === 'split' ? '出口都滿了' : '停機：成品送不出去，檢查出料口的輸送帶') : st === 3 ? '停機：下方沒有礦' : st === 1 ? `停機：缺${need || '原料'}` : k === 'core' || k === 'warehouse' ? '收下任何送進來的物品' : ore ? '待命' : '待命')
+const thumb = (k: string) => `./a/u_${k}.webp`
+function Links({ b }: { b: Bld }) {
+  const L = game.scene.hasLink(b), s = game.sim, near = new Set(s.near(b).map((q) => q.id)); const row = (out: boolean) => { const m = new Map<number, Set<Item>>(); for (const q of L) if (q.out === out) (m.get(q.other) ?? m.set(q.other, new Set()).get(q.other)!).add(q.item); return [...m].filter(([id]) => s.blds.has(id)) }
+  const I2 = row(false), O = row(true); if (!I2.length && !O.length) return null; const R = (t: string, M: [number, Set<Item>][]) => M.map(([id, it]) => <p className="row" key={t + id}>{t}{DEFS[s.blds.get(id)!.kind].name}{[...it].map((i) => <Ico key={i} i={i} s={22} />)}<em>{near.has(id) ? '隔牆直送' : '街道送貨'}</em></p>)
+  return <div className="links">{R('來自 ', I2)}{R('送到 ', O)}</div>
+}
 function Inspector() {
-  const d = ui((q) => q.detail), sel = ui((q) => q.sel), slow = ui((q) => q.slow); if (!sel || !d || !slow) return null; const R = d.recipe >= 0 && d.kind !== 'split' ? RECIPES[d.recipe]! : null
-  const need = R ? R.in.filter(([k, n]) => d.inv[k]! < n).map(([k]) => ITEMS[k]!.name).join('、') : '礦石', L = recipesOf(d.kind), per = R ? (60 * TPS * R.out[1]) / R.ticks : 0
-  return <div className="p insp" aria-label={DEFS[d.kind].name}>
-    <header><b>{DEFS[d.kind].name}</b><button onClick={() => game.select(0)} aria-label="關閉"><I n="x" /></button></header>
-    <p className={`st s${d.st}`}>{why(d.kind, d.st, need, d.ore)}</p>
-    {d.kind === 'miner' && d.ore > 0 && <p className="row"><Ico i={d.ore - 1} />{ITEMS[d.ore - 1]!.name}<em>每分鐘 {Math.round((60 * TPS * d.oreN) / (MINE_TICKS * 9))}</em></p>}
-    {R && <><div className="flow">{R.in.map(([k, n]) => <span key={k}><Ico i={k} s={36} />{d.inv[k]}／{n}</span>)}<b>→</b><span><Ico i={R.out[0]} s={36} />{R.out[1]}</span></div><i className="bar"><i style={{ width: `${(d.prog / R.ticks) * 100}%` }} /></i><p className="row">{ITEMS[R.out[0]]!.name}<em>最高每分鐘 {per}</em></p></>}
-    {d.kind !== 'furnace' && L.length > 1 && <div className="recs">{L.map(([r, i]) => <button key={i} className={i === d.recipe ? 'on' : ''} aria-pressed={i === d.recipe} onClick={() => void game.cmd({ t: 'recipe', id: d.id, recipe: i })}><Ico i={r.out[0]} />{r.name}</button>)}</div>}
-    {(d.kind === 'core' || d.kind === 'warehouse') && <div className="sum">{ITEMS.map((x, i) => (slow.stock[i]! > 0 ? <span key={x.id}><Ico i={i} s={26} />{x.name}<em>{slow.stock[i]!.toLocaleString()}</em></span> : null))}</div>}
-    {d.kind !== 'core' && <footer><button onClick={() => game.pickTool()}>再蓋一座</button><button className="bad" onClick={() => void game.removeSel()}>拆除</button></footer>}
+  const sel = ui((q) => q.sel), adding = ui((q) => q.adding); ui((q) => q.rev); const s = game.sim, b = s.blds.get(sel); if (!b) return null; const d = DEFS[b.kind], work = b.kind !== 'hall' && b.kind !== 'house'
+  const need = work ? ITEMS.filter((i) => s.cap(b, i) > 0) : [], outs = work ? ITEMS.filter((i) => s.makes(b, i)) : [], opts = b.kind === 'house' ? ['house' as const] : upper(b.kind), poor = s.stock.tube < FLOOR_TUBES, road = s.access(b).length > 0
+  return <div className="p insp" aria-label={d.name}>
+    <header><b>{d.name}{b.floors.length > 1 && `，${b.floors.length} 層`}</b><button onClick={() => game.select(0)} aria-label="關閉"><I n="x" /></button></header>
+    {!road && <p className="warn">{b.kind === 'house' ? '沒接到街道，送貨員出不了門' : '沒接到街道，只能靠緊貼的鄰居交貨'}</p>}
+    {work && <div className="floors">{b.floors.map((k, i) => { const w = b.work[i]!, f = DEFS[k as Kind]; return <div key={i} className="fl"><b>{i + 1}F</b><Ico i={f.out!} s={30} /><span><strong>{f.name}</strong><i className={`st s${w.st}`}>{s.why(w)}</i><i className="bar"><i style={{ width: `${w.on ? w.p * 100 : 0}%` }} /></i></span><em>{f.rate}<small>／分</small></em></div> }).reverse()}</div>}
+    {need.length > 0 && <div className="inv">{need.map((i) => <span key={i} className={b.work.some((w) => w.miss === i) ? 'no' : ''}><Ico i={i} s={26} />{b.inv[i]}<small>／{s.cap(b, i)}</small></span>)}</div>}
+    {outs.some((i) => s.extra(b, i) > 0) && <p className="row">等人來搬{outs.map((i) => s.extra(b, i) > 0 && <span key={i} className="mini"><Ico i={i} s={24} />{s.extra(b, i)}</span>)}</p>}
+    {b.kind === 'house' && <p className="row">住了 {s.carriers.filter((c) => c.home === b.id).length} 位送貨員<em>{s.carriers.filter((c) => c.home === b.id && c.bike).length} 位有腳踏車</em></p>}
+    {b.kind === 'hall' && <><p className="row"><Ico i="ingot" />鐵錠，每棟民宅用 {HOUSE_INGOTS} 個<em>{s.stock.ingot}</em></p><p className="row"><Ico i="tube" />鋼管，每加一層用 {FLOOR_TUBES} 根<em>{s.stock.tube}</em></p><p className="row"><Ico i="bike" />騎車的送貨員<em>{s.carriers.filter((c) => c.bike).length}</em></p><p className="row">騎車的鎮民<em>{s.riders}</em></p></>}
+    <Links b={b} />
+    {b.kind !== 'hall' && b.floors.length < MAXF && (adding && opts.length > 1 ? <div className="recs">{opts.map((k) => <button key={k} disabled={poor} onClick={() => game.addFloor(k)}><Ico i={DEFS[k].out!} />{DEFS[k as Craft].name}</button>)}</div> : <button className="add" disabled={poor} onClick={() => (opts.length > 1 ? ui.setState({ adding: true }) : game.addFloor(opts[0]!))}><I n="up" s={18} />往上加一層<span><Ico i="tube" s={20} />{poor ? `${s.stock.tube}／${FLOOR_TUBES}` : FLOOR_TUBES}</span></button>)}
+    {work && need.length > 0 && <label className="chk"><input type="checkbox" checked={b.first} onChange={() => game.toggleFirst()} />送貨員優先送來這裡</label>}
+    {b.kind !== 'hall' && <footer>{b.floors.length > 1 && <button onClick={() => game.dropFloor()}>拆頂樓</button>}<button onClick={() => game.copySel()}>再蓋一棟</button><button className="bad" onClick={() => game.removeSel()}>拆除</button></footer>}
   </div>
-}
-const fmt = (r: BenchResult) => [`天空方舟計畫 M0 效能測試　${r.when}`, `結果：${r.pass ? '達標' : '未達標'}（目標 ${r.touch ? '手機 30' : '桌機 60'} fps）`, ...r.rows.map((q) => `${q.name}：平均 ${q.fps.toFixed(0)} fps，最慢 1% ${q.low.toFixed(0)} fps，95% 的畫面在 ${q.p95.toFixed(1)} ms 內，畫面內 ${q.items.toLocaleString()} 件`), `模擬每步平均 ${r.sim.toFixed(2)} ms，最長 ${r.simMax.toFixed(1)} ms（上限 50 ms）`, `畫面 ${r.screen}`, `顯示晶片 ${r.gpu}`, ...(r.hidden ? ['測試途中切換過分頁，數字可能偏低'] : [])].join('\n')
-function Result() {
-  const r = ui((q) => q.result); if (!r) return null; const t = fmt(r)
-  const copy = () => navigator.clipboard.writeText(t).then(() => toast('已複製，貼到對話裡就可以'), () => toast('無法自動複製，請長按選取文字', true))
-  return <div className="veil"><div className="p dlg" role="dialog" aria-label="效能測試結果"><header><b>{r.pass ? '這台裝置跑得動' : '這台裝置還跑不順'}</b><button onClick={() => ui.setState({ result: null })} aria-label="關閉"><I n="x" /></button></header>
-    <div className="nums">{r.rows.map((q) => <div key={q.name}><strong>{q.fps.toFixed(0)}</strong> fps<small>{q.name}</small></div>)}</div><pre>{t}</pre><footer><button onClick={() => void game.bench()}>再測一次</button><button className="yes" onClick={copy}>複製結果</button></footer></div></div>
 }
 function Menu() {
   const o = ui((q) => q.menu), low = ui((q) => q.lowMotion), at = ui((q) => q.savedAt), touch = ui((q) => q.touch), [sure, setSure] = useState(false); useEffect(() => setSure(false), [o]); if (!o) return null
-  return <div className="veil" onPointerDown={(e) => { if (e.target === e.currentTarget) ui.setState({ menu: false }) }}><div className="p dlg menu" role="dialog" aria-label="選單"><header><b>選單</b><button onClick={() => ui.setState({ menu: false })} aria-label="關閉"><I n="x" /></button></header>
-    <button className="big yes" onClick={() => void game.bench()}>跑效能測試<small>2 萬件物品，約 30 秒，不影響目前進度</small></button>
-    <button className="big" onClick={() => void game.demo()}>蓋一條示範底盤產線<small>蓋在總部左上方的鐵礦旁，之後可以修改</small></button>
-    <button className="big" onClick={() => void game.save().then((k) => k && toast('已存檔'))}>立即存檔<small>{at ? `上次存檔 ${new Date(at).toLocaleTimeString('zh-TW')}` : '每 30 秒自動存在這台裝置的瀏覽器'}</small></button>
-    <label className="chk"><input type="checkbox" checked={low} onChange={(e) => { ui.setState({ lowMotion: e.target.checked }); game.scene.lowMotion = e.target.checked }} />減少動態效果（雲影、煙霧）</label>
-    <p className="keys">{touch ? '單指拖曳移動地圖，雙指縮放。選好建築後點地圖決定位置，再按確認建造。輸送帶先點起點，再點終點。' : '左鍵拖曳或 WASD 移動，滾輪縮放，右鍵取消。R 旋轉，Q 複製同款，X 拆除，Z 復原，空白鍵暫停，H 回總部。拿著建築時，用右鍵拖曳移動地圖。'}</p>
-    <button className={`big ${sure ? 'bad' : ''}`} onClick={() => { if (sure) { ui.setState({ menu: false }); void game.reset() } else setSure(true) }}>{sure ? '再按一次，清空這張地圖重新開始' : '重新開始'}<small>{sure ? '目前的工廠會消失，無法復原' : '清空所有建築'}</small></button></div></div>
+  return <div className="veil" onPointerDown={(e) => { if (e.target === e.currentTarget) ui.setState({ menu: false }) }}><div className="p dlg" role="dialog" aria-label="選單"><header><b>選單</b><button onClick={() => ui.setState({ menu: false })} aria-label="關閉"><I n="x" /></button></header>
+    <button className="big" onClick={() => void game.save().then((k) => k && toast('已存檔'))}>立即存檔<small>{at ? `上次存檔 ${new Date(at).toLocaleTimeString('zh-TW')}` : '每 20 秒自動存在這台裝置的瀏覽器'}</small></button>
+    <label className="chk"><input type="checkbox" checked={low} onChange={(e) => { ui.setState({ lowMotion: e.target.checked }); game.scene.lowMotion = e.target.checked }} />減少動態效果（雲影、煙霧、彩帶）</label>
+    <p className="keys">{touch ? '單指拖曳移動地圖，雙指縮放。選好建築後點地圖決定位置，再按確認建造。鋪街道時直接拖曳，或先點起點再點終點。' : '左鍵拖曳或 WASD 移動，滾輪縮放，右鍵取消。Q 再蓋一棟同樣的，X 拆除，Z 復原，空白鍵暫停，H 回廣場。拿著工具時，用右鍵拖曳移動地圖。'}</p>
+    <button className={`big ${sure ? 'bad' : ''}`} onClick={() => { if (sure) { ui.setState({ menu: false }); void game.reset() } else setSure(true) }}>{sure ? '再按一次，清空小鎮重新開始' : '重新開始'}<small>{sure ? '目前的小鎮會消失，無法復原' : '從空的老城廣場開始'}</small></button></div></div>
+}
+function Intro() {
+  if (!ui((q) => q.intro)) return null; const C = [['smelt', '隔牆直送', '上下游緊貼著蓋，貨會自己過牆，不占人手。'], ['house', '街道送貨', '離得遠就鋪街道，民宅裡的送貨員會自己找路。'], ['bike', '產品回到鎮上', '做出腳踏車，送貨員就改騎車。做出鋼管，樓就能加高。']] as const
+  return <div className="veil"><div className="p dlg intro" role="dialog" aria-label="機械小鎮"><h1>機械小鎮</h1><p>整座小鎮就是一條生產線。你決定誰和誰當鄰居、街道怎麼走、哪棟樓要長高。</p><div className="cards">{C.map(([k, t, x]) => <div key={k}><img src={thumb(k)} alt="" draggable={false} /><b>{t}</b><small>{x}</small></div>)}</div><button className="yes go" onClick={() => { ui.setState({ intro: false }); void game.save() }}>開始蓋小鎮</button></div></div>
+}
+function Finale() {
+  if (!ui((q) => q.finale)) return null; const s = game.sim, B = [...s.blds.values()].filter((b) => b.kind !== 'hall'), t = Math.round(s.tick / 1200)
+  return <div className="veil"><div className="p dlg intro" role="dialog" aria-label="腳踏車節"><h1>腳踏車節開始了</h1><p>從一塊鐵礦到滿街的腳踏車，這座小鎮是你蓋出來的。</p><div className="nums"><div><strong>{t}</strong>分鐘完成</div><div><strong>{s.made.bike}</strong>台腳踏車</div><div><strong>{B.length}</strong>棟建築</div><div><strong>{Math.max(...B.map((b) => b.floors.length))}</strong>層最高</div></div><button className="yes go" onClick={() => ui.setState({ finale: false })}>繼續擴建</button></div></div>
 }
 export function App() {
-  const el = useRef<HTMLDivElement>(null), s = ui(), once = useRef(false)
-  useEffect(() => { if (once.current) return; once.current = true; game.start(el.current!).catch((e) => ui.setState({ fatal: String(e?.message ?? e) })) }, [])
+  const el = useRef<HTMLDivElement>(null), s = ui(), once = useRef(false); useEffect(() => { if (once.current) return; once.current = true; game.start(el.current!).catch((e) => ui.setState({ fatal: String(e?.message ?? e) })) }, [])
   return <><div ref={el} className="stage" />
-    {!s.ready && <div className="boot"><h1>天空方舟計畫</h1><p>{s.fatal || '正在載入大地圖'}</p>{!s.fatal && <i className="bar"><i style={{ width: `${s.load * 100}%` }} /></i>}</div>}
-    {s.ready && s.fatal && <div className="p fatal">{s.fatal}</div>}
-    {s.ready && !s.bench && <div className={`hud ${s.touch ? 'touch' : ''}`}>
-      <div className="tl"><Stock /><Goal /></div>
-      <div className="tr"><div className="top"><button className="p sq" onClick={() => game.setSpeed(s.speed ? 0 : 1)} aria-label={s.speed ? '暫停' : '繼續'}><I n={s.speed ? 'pause' : 'play'} /></button>{[1, 2, 4].map((v) => <button key={v} className={`p sq ${s.speed === v ? 'on' : ''}`} aria-pressed={s.speed === v} onClick={() => game.setSpeed(v)}>{v}×</button>)}<button className="p sq" onClick={() => ui.setState({ menu: true })} aria-label="選單"><I n="menu" /></button></div><Mini />
-        <div className="zoom"><button className="p sq" onClick={() => game.scene.center(119, 119)} aria-label="回總部"><I n="home" /></button><button className="p sq" onClick={() => game.scene.zoomAt(game.scene.w / 2, game.scene.h / 2, 0.75)} aria-label="縮小"><I n="minus" /></button><button className="p sq" onClick={() => game.scene.zoomAt(game.scene.w / 2, game.scene.h / 2, 1.333)} aria-label="放大"><I n="plus" /></button></div></div>
+    {!s.ready && <div className="boot"><h1>機械小鎮</h1><p>{s.fatal || '正在打開小鎮'}</p>{!s.fatal && <i className="bar"><i style={{ width: `${s.load * 100}%` }} /></i>}</div>}
+    {s.ready && !s.intro && <div className={`hud ${s.touch ? 'touch' : ''}`}>
+      <div className="tl"><Top /><Order /></div>
+      <div className="tr"><div className="top"><button className="p sq" onClick={() => ui.setState({ speed: s.speed ? 0 : 1 })} aria-label={s.speed ? '暫停' : '繼續'}><I n={s.speed ? 'pause' : 'play'} /></button>{[1, 2, 4].map((v) => <button key={v} className={`p sq ${s.speed === v ? 'on' : ''}`} aria-pressed={s.speed === v} onClick={() => ui.setState({ speed: v })}>{v}×</button>)}<button className="p sq" onClick={() => ui.setState({ menu: true })} aria-label="選單"><I n="menu" /></button></div>
+        <div className="zoom"><button className="p sq" onClick={() => game.home()} aria-label="回廣場"><I n="home" /></button><button className="p sq" onClick={() => game.scene.zoomAt(game.scene.w / 2, game.scene.h / 2, 0.75)} aria-label="縮小"><I n="minus" /></button><button className="p sq" onClick={() => game.scene.zoomAt(game.scene.w / 2, game.scene.h / 2, 1.333)} aria-label="放大"><I n="plus" /></button></div></div>
       <Inspector /><div className="bot"><Acts /><Dock /></div></div>}
-    {s.bench && <div className="p benchbar"><b>效能測試中</b>{s.bench.phase}{s.bench.left > 0 && `，剩 ${s.bench.left} 秒`}</div>}
-    <Menu /><Result /><div className="toasts" role="status">{s.toasts.map((t) => <div key={t.id} className={`p ${t.bad ? 'no' : ''}`}>{t.text}</div>)}</div></>
+    {s.banner && <div className="p banner" role="status"><b>{s.banner.title}</b>{s.banner.text}</div>}
+    <Menu />{s.ready && <Intro />}<Finale /><div className="toasts" role="status">{s.toasts.map((t) => <div key={t.id} className={`p ${t.bad ? 'no' : ''}`}>{t.text}</div>)}</div></>
 }
