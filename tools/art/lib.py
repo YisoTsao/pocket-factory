@@ -34,6 +34,8 @@ def make_mats():
     M('wood','#A9713F',.8,noise=.1); M('woodD','#7A4E2C',.85,noise=.1); M('copper','#D9804B',.35,.55); M('iron','#C7D3D8',.35,.6)
     M('coal','#2E2C35',.7); M('oreI','#8FA5B8',.6,.1); M('oreC','#E08A4F',.6,.1); M('gold','#F6C544',.35,.4); M('cryst','#B98CF2',.15,emit=.5,coat=.6); M('crystB','#66D7F0',.15,emit=.5,coat=.6)
     M('leaf1','#6FAE4A',.8,noise=.12); M('leaf2','#4E9450',.8,noise=.12); M('leaf3','#93C255',.8,noise=.1); M('pine','#2F7A5B',.85,noise=.12); M('pineS','#EAF4F6',.8); M('pink','#F2A6B5',.8,noise=.08); M('autumn','#E99A3B',.8,noise=.1)
+    for k,l,d in(('leaf1','#8CC45A','#5C9A40'),('leaf2','#66AC5E','#3F7F45'),('leaf3','#AED26A','#7FAE48'),('pink','#F9C3CC','#DF8CA0'),('autumn','#F2B65A','#D08428')): M(k+'L',l,.8,noise=.1); M(k+'D',d,.85,noise=.1)
+    M('pineD','#276A50',.85,noise=.12)
     M('rock','#9C9A92',.9,noise=.12); M('rockR','#7B5C55',.9,noise=.12); M('sandS','#D9A566',.9,noise=.1); M('snow','#F3F8FB',.7); M('lava','#FF5A10',.5,emit=2.5)
     M('cactus','#5E9E5B',.8); M('dirt','#C39A66',.95,noise=.08); M('silk','#E8604C',.6,noise=.04); M('silkW','#FFF1D6',.6,noise=.03); M('smoke','#FFFFFF',1); M('blue','#4B8FC9',.5); M('pcb','#2F9E6B',.4); M('purple','#8A6BC4',.5)
     M('foam','#FFFFFF',.6)

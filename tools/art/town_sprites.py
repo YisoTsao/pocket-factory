@@ -3,7 +3,7 @@ import sys,json,os; from lib import *; import bld
 reset(); bld.build_all(); H=os.path.dirname(os.path.abspath(__file__)); OUT=os.path.normpath(H+'/../../art-raw/town')+'/'; os.makedirs(OUT,exist_ok=True)
 M('roofT','#D9694A',.7,noise=.08); M('roofG','#3F8F80',.65,noise=.08); M('roofB','#4F7FA8',.65,noise=.07); M('roofY','#E8A93C',.65,noise=.07); M('roofP','#8C5B6E',.7,noise=.07)
 M('wA','#FBEFD6',.7,noise=.03); M('wB','#F3D9B4',.7,noise=.04); M('wC','#CFE6DA',.7,noise=.03); M('wD','#F2C3A2',.7,noise=.04); M('wE','#DDE6EC',.7,noise=.03); M('wP','#E4CBD6',.7,noise=.03); M('wY','#F6DC9C',.7,noise=.03)
-M('skin','#F2C39B',.7); M('timber','#8A5A36',.8); M('soil','#A8743F',.95,noise=.1); M('crop','#7DB84C',.9,noise=.1); M('lf','#4E9A4B',.85,noise=.12); M('lf2','#6FB553',.85,noise=.12); M('stoneL','#C9BEA6',.9,noise=.08)
+M('brickL','#CC7650',.8); M('brickD','#9C4C32',.8); M('fire','#FF8A1E',.6,emit=.85); M('aqua','#4FBFE0',.15,coat=.5); M('ivy','#4F8F45',.85,noise=.15); M('slate','#5B6F7C',.7,noise=.08); M('skin','#F2C39B',.7); M('timber','#8A5A36',.8); M('soil','#A8743F',.95,noise=.1); M('crop','#7DB84C',.9,noise=.1); M('lf','#4E9A4B',.85,noise=.12); M('lf2','#6FB553',.85,noise=.12); M('stoneL','#C9BEA6',.9,noise=.08)
 R_=random.Random(4); PPU=128/2**.5; FH=.92; co=setup(100,100,1,(0,0,0),20,transparent=True,sun=3.9); sc=bpy.context.scene; bpy.context.view_layer.update(); base=co.location.copy(); q=co.matrix_world.to_quaternion(); meta={}
 job=sys.argv[1]; only=sys.argv[2] if len(sys.argv)>2 else ''
 g=B(); g.box(0,0,-.02,60,60,.02,'white',0); go=put(g.mesh('g'),0,0); go.is_shadow_catcher=True
@@ -29,15 +29,15 @@ def tiled(b,x,y,z,sx,sy,h,mat,axis='X',over=0):
     b.tube([(x-a,y,z+h+.03),(x+a,y,z+h+.03)] if axis=='X' else [(x,y-a,z+h+.03),(x,y+a,z+h+.03)],.055,mat,8)
 B.prism=tiled
 def win(b,x,y,z,face,w=.26,h=.42,m='glassW',shut=None):
-    if face=='y': b.box(x,y,z,w+.09,.05,h+.09,'white',.01); b.box(x,y-.02,z+.045,w,.05,h,m,.01); b.box(x,y-.04,z-.03,w+.16,.09,.05,'white',.01)
-    else: b.box(x,y,z,.05,w+.09,h+.09,'white',.01); b.box(x+.02,y,z+.045,.05,w,h,m,.01); b.box(x+.04,y,z-.03,.09,w+.16,.05,'white',.01)
+    # 外框、窗格、窗楣、窗台、百葉窗
+    def bx(u,out,dz,wu,d,hz,mat,bev=.008): b.box(x+(u if face=='y' else out),y+(-out if face=='y' else u),z+dz,wu if face=='y' else d,d if face=='y' else wu,hz,mat,bev)
+    bx(0,0,0,w+.09,.05,h+.09,'white'); bx(0,.02,.045,w,.05,h,m); bx(0,.045,.045,.022,.02,h,'white',.003); bx(0,.045,.045+h*.6,w,.02,.022,'white',.003)
+    bx(0,.045,-.035,w+.18,.1,.045,'white'); bx(0,.03,h+.09,w+.16,.09,.04,'white')
     if shut:
-        for s in(-1,1):
-            if face=='y': b.box(x+s*(w/2+.11),y-.02,z+.02,.1,.04,h+.05,shut,.01)
-            else: b.box(x+.02,y+s*(w/2+.11),z+.02,.04,.1,h+.05,shut,.01)
+        for t in(-1,1): bx(t*(w/2+.115),.022,.02,.115,.035,h+.05,shut); [bx(t*(w/2+.115),.042,.07+j*(h-.03)/4,.08,.012,.022,'white' if 0 else shut,.003) for j in range(4)]
 def awn(b,x,y,z,L,m='red'):
     n=max(3,int(L/.22))
-    for i in range(n): b.box(x+(i+.5)/n*L-L/2,y-.2,z,L/n,.46,.05,m if i%2==0 else 'white',.005,tilt=('X',.38))
+    for i in range(n): b.box(x+(i+.5)/n*L-L/2,y-.2,z,L/n,.46,.05,m if i%2==0 else 'white',.005,tilt=('X',.38)); b.cyl(x+(i+.5)/n*L-L/2,y-.41,z-.09,L/n*.5,.03,m if i%2==0 else 'white','Y',bev=0,seg=14)
 def wheel(b,x,y,z,r,ax='X',m='dark',hub='must'):
     b.torus(x,y,z,r,r*.17,m,ax); b.cyl(x-(.03 if ax=='X' else 0),y+(.03 if ax=='Y' else 0),z,r*.2,.06,hub,ax,bev=0,seg=12)
     for k in range(4):
@@ -84,8 +84,89 @@ def gond(b,x,y,z,m,s=1):
     # 纜車車廂：圓角車身、整圈玻璃、車頂吊臂
     b.box(x,y,z,.78*s,.6*s,.3*s,m,.09*s); b.box(x,y,z+.2*s,.72*s,.54*s,.36*s,'glassW',.05*s); [b.box(x+u*.35*s,y+v*.26*s,z+.18*s,.05*s,.05*s,.4*s,'white',.01) for u in(-1,1) for v in(-1,1)]; [b.box(x,y+v*.27*s,z+.18*s,.045*s,.04*s,.4*s,'white',.01) for v in(-1,1)]; [b.box(x+u*.36*s,y,z+.18*s,.04*s,.045*s,.4*s,'white',.01) for u in(-1,1)]
     b.box(x,y,z+.55*s,.84*s,.66*s,.1*s,m,.045*s); b.box(x,y,z+.12*s,.8*s,.62*s,.045*s,'white',.01)
+def plinth(b,n,w,h=.2):
+    b.box(0,0,0,n-.04,n-.04,.1,'concD',.02); b.box(0,0,.08,w+.06,w+.06,h,'stoneL',.03); H=w/2+.035
+    for i in range(int(n*5)): t=(i+.5)/int(n*5)*w-w/2; j=i%2; b.box(t,-H,.11+.09*j,w/n/5.5,.03,.07,'concD' if i%3 else 'white',.012); b.box(H,t,.11+.09*(1-j),.03,w/n/5.5,.07,'concD' if (i+1)%3 else 'white',.012)
+def quoin(b,W,z,H_,m='white'):
+    H=W/2
+    for i in range(6):
+        a,c=(.2,.12) if i%2 else (.12,.2); h=(H_-.12)/6
+        for sx,sy in((-1,-1),(1,-1),(1,1)): b.box(sx*(H-a/2+.012),sy*(H-c/2+.012),z+i*h+.01,a+.02,c+.02,h-.015,m,.012)
+def bricks(b,W,z,H_,n,sd=1):
+    r=random.Random(sd); H=W/2
+    for i in range(n): t=r.uniform(-.47,.47)*W; q=z+.05+r.randrange(int((H_-.15)/.075))*.075; m=r.choice(['brickL','brickD','brickL']); e=i*.0002; (b.box(t,-H-.005-e,q,.17,.02,.06,m,.006) if i%2 else b.box(H+.005+e,t,q,.02,.17,.06,m,.006))
+def cornice(b,W,z,m='white',d='white'):
+    b.box(0,0,z-.05,W+.1,W+.1,.06,m,.012); b.box(0,0,z,W+.2,W+.2,.05,m,.012); k=int(W/.2)
+    for i in range(k): t=(i+.5)/k*W-W/2; b.box(t,-W/2-.05,z-.1,.075,.09,.055,d,.006); b.box(W/2+.05,t,z-.1,.09,.075,.055,d,.006)
+def ivy(b,x,y,z,h,face,sd=1):
+    r=random.Random(sd)
+    for i in range(int(h*46)): q=r.random(); t=r.gauss(0,.13)*(1.5-q); b.sph(x+(t if face=='y' else .03),y+(-.03 if face=='y' else t),z+q*h,r.uniform(.035,.07),'ivy' if i%3 else 'lf2',ico=1,jit=.15,seed=i)
+def door(b,t,H,m='teal',w=.4,porch=None):
+    b.box(t,-H-.02,.1,w+.12,.07,.7,'white',.02); b.box(t,-H-.05,.1,w,.05,.63,m,.015); b.box(t,-H-.08,.42,w*.66,.02,.24,'glassW',.01); [b.box(t+v*w*.21,-H-.08,.16,w*.3,.02,.2,m,.015) for v in(-1,1)]; b.sph(t+w*.38,-H-.09,.4,.022,'must'); b.box(t,-H-.12,.08,w+.2,.18,.05,'stoneL',.01)
+    if porch: b.prism(t,-H-.16,.84,w+.14,.3,.2,porch,'Y',.06); [b.tube([(t+v*(w/2+.09),-H-.02,.62),(t+v*(w/2+.09),-H-.26,.84)],.02,'timber',5) for v in(-1,1)]
+def rail(b,W,H,z,d=.3,m='dark'):
+    # 鑄鐵陽台
+    b.box(0,-H-d/2,z-.02,W,d,.05,'white',.012); b.box(0,-H-d+.02,z+.25,W,.03,.03,m,.005); k=int(W/.09); [b.box((i+.5)/k*W-W/2,-H-d+.02,z+.02,.016,.016,.24,m,.002) for i in range(k)]; [b.box(v*W/2,-H-d/2,z+.25,.03,d,.03,m,.005) for v in(-1,1)]; [b.box(v*W*.4,-H-.1,z-.12,.05,.2,.12,'white',.01) for v in(-1,1)]
+def barrel(b,x,y,s=1): b.cyl(x,y,.1,.095*s,.2*s,'timber',seg=14); [b.cyl(x,y,.1+q*s,.1*s,.02*s,'steelD',seg=14,bev=0) for q in(.04,.14)]
+def crate(b,x,y,s=.2,z=.1): b.box(x,y,z,s,s,s,'wood',.01); [b.box(x,y-s/2-.005,z+q*s,s+.02,.02,s*.16,'timber',.004) for q in(.02,.82)]; [b.box(x+s/2+.005,y,z+q*s,.02,s+.02,s*.16,'timber',.004) for q in(.02,.82)]
+def fine(n,k,gnd):
+    b=B(); w=n-.16; z=.1 if gnd else 0; W=w+(0 if gnd else .05); H=W/2; hs=k[0]=='h'; F=FH; wm=WALL[k]
+    if gnd: plinth(b,n,w)
+    b.box(0,0,z,W,W,F,wm,.03)
+    if k=='smelt':
+        bricks(b,W,z,F,110,3+gnd); m=3
+        for sx,sy in((-1,-1),(1,-1),(1,1),(0,-1),(1,0)): b.box(sx*H*(1 if sx and sy else 1),sy*H,z,.2,.2,F-.02,'brickD',.02); b.box(sx*H,sy*H,z+F-.12,.27,.27,.09,'white',.015); b.box(sx*H,sy*H,z+.0,.26,.26,.16,'stoneL',.02)
+        for i,t in enumerate((-.7,.7)):
+            for f in 'yx':
+                if gnd and f=='y' and i==1: b.box(t,-H-.02,z,.86,.07,.72,'white',.02); b.box(t,-H-.05,z,.74,.05,.66,'timber',.01); [b.box(t,-H-.08,z+.06+.12*j,.72,.02,.03,'dark',.004) for j in range(5)]; lampw(b,t+.52,-H,.78)
+                else: # 拱形爐口
+                    P=(lambda o,q,wu,d,h,mm:b.box(t,-H-o,q,wu,d,h,mm,.02)) if f=='y' else (lambda o,q,wu,d,h,mm:b.box(H+o,t,q,d,wu,h,mm,.02))
+                    P(.01,z+.12,.76,.08,.42,'stoneL'); (b.cyl(t,-H+.03,z+.54,.38,.08,'stoneL','Y',bev=.01) if f=='y' else b.cyl(H-.03,t,z+.54,.38,.08,'stoneL','X',bev=.01)); P(.04,z+.16,.56,.06,.38,'fire'); (b.cyl(t,-H-.02,z+.54,.28,.055,'fire','Y',bev=0) if f=='y' else b.cyl(H+.015,t,z+.54,.28,.055,'fire','X',bev=0)); [P(.075,z+.16,.03,.02,.6,'dark') if 0 else (b.box(t+q*.17,-H-.075,z+.16,.03,.02,.56,'dark',.004) if f=='y' else b.box(H+.075,t+q*.17,z+.16,.02,.03,.56,'dark',.004)) for q in(-1,0,1)]; P(.075,z+.34,.56,.02,.035,'dark')
+        b.pipe([(H+.12,-1.18,z),(H+.12,-1.18,z+F)],.05,'copper'); cornice(b,W,z+F-.04,'brickD','white'); return b.mesh('f')
+    if k=='tube':
+        # 鋼骨玻璃廠房
+        for f in 'yx':
+            for i in range(3):
+                t=(i-1)*W/3; q=W/3-.12; lo=gnd and f=='y' and i==1
+                X=(lambda u,o,dz,wu,d,h,mm:b.box(t+u,-H-o,z+dz,wu,d,h,mm,.008)) if f=='y' else (lambda u,o,dz,wu,d,h,mm:b.box(H+o,t+u,z+dz,d,wu,h,mm,.008))
+                if f=='x' and i==1: continue
+                if lo: X(0,.02,0,q+.06,.06,.74,'white'); X(0,.045,0,q,.05,.7,'roofG'); [X(0,.075,.1+.12*j,q,.015,.025,'white') for j in range(5)]
+                else: X(0,.01,.24,q+.05,.05,.54,'white'); X(0,.03,.27,q,.05,.48,'glassW' if (i+gnd)%2 else 'glass'); [X((u-1)*q/3,.06,.27,.018,.015,.48,'white') for u in(.5,1.5)]; X(0,.06,.52,q,.015,.02,'white')
+        for t in(-1,-.333,.333,1): b.box(t*H,-H-.01,z,.09,.09,F,'teal',.01); b.box(H+.01,t*H,z,.09,.09,F,'teal',.01)
+        emblem(b,k,H,z+.04); b.box(H+.06,0,z+.78,.12,1.3,.07,'must',.01); cornice(b,W,z+F-.05,'teal','white')
+        if gnd: crate(b,-.62,-H-.02,.0001) if 0 else None; awn(b,0,-H,z+.76,W*.36,'roofG')
+        return b.mesh('f')
+    m=max(2,round(w/.72)); tim=k in('gear','h0','tire'); beamc='timber' if k!='tire' else 'roofP'
+    if tim:
+        for i in range(m+1): t=i/m*W-H; b.box(t,-H-.005,z,.075,.05,F,beamc,.01); b.box(H+.005,t,z,.05,.075,F,beamc,.01)
+        b.box(0,-H-.005,z+.2,W,.05,.055,beamc,.01); b.box(H+.005,0,z+.2,.05,W,.055,beamc,.01)
+        for i in range(m): # 斜撐
+            t0,t1=i/m*W-H+.05,(i+1)/m*W-H-.05
+            if not hs or not gnd: beam(b,(H+.02,t0,z+.02),(H+.02,t0+.18,z+.2),.05,beamc); beam(b,(H+.02,t1,z+.02),(H+.02,t1-.18,z+.2),.05,beamc)
+    else: quoin(b,W,z,F)
+    for i in range(m):
+        t=(i+.5)/m*W-H
+        if gnd and hs:
+            if i==(int(k[1])%2): door(b,t,H,('teal','red','roofB','mustD')[int(k[1])],porch=('roofT','roofB','roofY','roofG')[int(k[1])]); lampw(b,t+(.38 if i==0 else -.38),-H,.72)
+            else: win(b,t,-H,z+.27,'y',.32,.4,'glassW',SHUT[k]); flowers(b,t,-H-.13,z+.17,.5)
+        elif gnd: # 店面櫥窗
+            if i==(m//2 if n==3 else 0): door(b,t,H,dict(gear='mustD',tire='roofP',bike='red')[k],.42)
+            else: b.box(t,-H-.02,z+.1,.62,.07,.6,'white',.015); b.box(t,-H-.05,z+.16,.53,.05,.49,'glassW',.01); b.box(t,-H-.08,z+.16,.02,.02,.49,'white',.003); b.box(t,-H-.09,z+.06,.68,.12,.06,beamc,.01); [b.sph(t+(j-1)*.15,-H-.09,z+.17,.055,('must','red','teal')[j],ico=2) for j in range(3)] if k!='bike' else wheel(b,t,-H-.1,z+.38,.17,'Y','dark','red')
+        else: win(b,t,-H,z+.25,'y',.3,.42,'glassW' if i%2 else 'glass',SHUT.get(k)); (flowers(b,t,-H-.13,z+.15,.44) if not(hs and k in('h2','h1')) and k!='bike' else None)
+    if hs:
+        for i in range(m): win(b,H,(i+.5)/m*W-H,z+.27,'x',.3,.4,'glass' if (i+gnd)%2 else 'glassW',SHUT[k])
+        if k=='h0': ivy(b,H*.86,-H,z,F*(.95 if gnd else .55),'y',5); ivy(b,H,-H*.8,z,F*.8 if gnd else .3,'x',8)
+        if k=='h3': ivy(b,H,H*.75,z,F*.9 if gnd else .6,'x',4)
+        if not gnd and k in('h1','h2'): rail(b,W*.94,H,z+.02)
+        if not gnd and k=='h3': b.box(H+.1,0,z+.12,.26,.62,.66,'white',.03); [b.box(H+.24,(j-.5)*.28,z+.26,.03,.22,.42,'glassW',.01) for j in(0,1)]; b.box(H+.12,0,z+.78,.34,.72,.07,'roofG',.02); b.box(H+.1,0,z+.05,.18,.4,.08,'white',.02)
+    else:
+        emblem(b,k,H+.01,z+.06,1 if n==2 else 1.3)
+        if gnd: awn(b,0,-H,z+.77,W*.98,dict(gear='must',tire='roofP',bike='red')[k]); lampw(b,H*.92,-H-.04,.6)
+        elif k=='bike': rail(b,W*.96,H,z+.02); [flowers(b,t*.9,-H-.33,z+.0,.5) for t in(-1,0,1)]
+    cornice(b,W,z+F-.05,'white',beamc if tim else 'white'); return b.mesh('f')
 def floor(n,k,gnd):
     if k in('wire','cabin'): return alpine(n,k,gnd)
+    return fine(n,k,gnd)
     b=B(); w=n-.16; z=0
     if gnd: b.box(0,0,0,n-.04,n-.04,.1,'concD',.02); z=.1
     W=w+(0 if gnd else .05); b.box(0,0,z,W,W,FH,WALL[k],.03); b.box(0,0,z+FH-.07,W+.08,W+.08,.09,'timber' if k!='smelt' else 'concD',.02); hs=k[0]=='h' and k[1].isdigit()
@@ -103,7 +184,51 @@ def floor(n,k,gnd):
     else: emblem(b,k,W/2,z+.04,1 if n==2 else 1.3)
     if gnd and not hs and k!='smelt': awn(b,0,-W/2,z+.74,W*.96,dict(tube='roofG',gear='must',tire='roofP',bike='red')[k])
     return b.mesh('f')
+def chim(b,x,y,z,h,m='brick',s=.24):
+    b.box(x,y,z,s,s,h,m,.015); r=random.Random(int(h*99)); [b.box(x+r.uniform(-.3,.3)*s,y-s/2,z+j*h/6,.09,.015,.045,'brickL',.004) for j in range(6)] if m=='brick' else None; b.box(x,y,z+h-.1,s+.07,s+.07,.05,'white',.01); b.box(x,y,z+h,s+.04,s+.04,.05,'stoneL',.01); [b.cyl(x+q*s*.24,y,z+h+.04,.045,.13,'terra',r2=.035,seg=10,bev=0) for q in(-1,1)]
+def dorm(b,x,y,z,w,m,wall='white',fl=True):
+    b.box(x,y+.16,z,w,.5,.42,wall,.015); b.prism(x,y+.16,z+.42,w,.56,w*.52,m,'Y',.07); win(b,x,y-.09,z+.05,'y',w*.5,.27); [b.tube([(x+v*(w/2+.07),y-.19,z+.42),(x,y-.19,z+.44+w*.52)],.025,'white',5) for v in(-1,1)]
+    if fl: flowers(b,x,y-.19,z-.03,w*.8)
+def hip(b,z,w,h,m,over=.14,seg=9):
+    # 四坡屋頂：一圈一圈往內縮的瓦片
+    a=w+2*over
+    for i in range(seg): t0=i/seg; q=a*(1-t0*.86); b.box(0,0,z+h*t0,q,q,h/seg+.035,m,.018,taper=1-.86/seg/(1-t0*.86)*.75)
+    for sx,sy in((-1,-1),(1,-1),(1,1)): b.tube([(sx*a/2,sy*a/2,z+.03),(sx*a*.07,sy*a*.07,z+h+.04)],.035,m,6)
+    b.box(0,0,z+h,a*.15,a*.15,.07,'white',.01); b.cyl(0,0,z+h+.05,.02,.3,'must',seg=6,bev=0); b.sph(0,0,z+h+.36,.05,'must')
+def fineroof(n,k):
+    b=B(); w=n-.1
+    if k=='smelt':
+        b.box(0,0,0,w+.08,w+.08,.1,'concD',.02); b.box(0,0,.1,w-.2,w-.2,.03,'conc',.01)
+        for t in range(9): u=(t-4)/4*(w/2-.03); [b.box(u,v*(w/2-.03),.1,.19,.13,.17 if t%2 else .25,'brick',.015) for v in(-1,1)]; 0<t<8 and [b.box(v*(w/2-.03),u,.1,.13,.19,.17 if t%2 else .25,'brick',.015) for v in(-1,1)]
+        for x,h,R0 in((-.8,2.0,.27),(.05,1.55,.23)):
+            b.box(x,.68,.1,R0*2.5,R0*2.5,.28,'stoneL',.03); b.cyl(x,.68,.36,R0,h-.3,'brick',r2=R0*.7,seg=24); [b.torus(x,.68,.36+q*(h-.3),R0*(1-.3*q)+.012,.022,'steelD',seg=24) for q in(.2,.45,.7)]; b.cyl(x,.68,h-.12,R0*.86,.1,'white',seg=24); b.cyl(x,.68,h,R0*.76,.09,'brickD',seg=24); b.cyl(x,.68,h+.05,R0*.56,.05,'coal',bev=0); [b.box(x+R0*.92,.68-.0,.45+j*.12,.03,.14,.018,'dark',0) for j in range(int((h-.6)/.12))]
+        b.cyl(.92,.62,.12,.36,.62,'steel',seg=26); b.cyl(.92,.62,.74,.4,.22,'roofT',r2=.04,seg=26,bev=0); [b.torus(.92,.62,q,.365,.02,'steelD') for q in(.24,.5)]
+        b.box(.62,-.62,.12,1.15,.9,.34,'brick',.02); b.prism(.62,-.62,.46,1.15,.9,.42,'roofT','X',.1); [b.box(.62+t*.3,-1.09,.2,.18,.04,.18,'glassW',.01) for t in(-1,0,1)]
+        b.box(-.75,-.7,.12,.72,.72,.12,'white',.01); [b.box(-.75+(t-.5)*.34,-.7,.2,.3,.62,.05,'glass',.01) for t in(0,1)]; b.pipe([(-.8,.3,.3),(-.8,-.1,.3),(.2,-.1,.3),(.2,-.3,.3)],.07,'copper'); b.pipe([(.05,.4,.7),(.5,.4,.7),(.6,.5,.5)],.05,'copper'); crate(b,-.2,-1.0,.2,.12)
+    elif k=='tube':
+        for i in range(3): # 鋸齒天窗
+            y=(i-1)*w/3; b.prism(0,y,0,w,w/3,.5,'roofG','X',.0); b.box(0,y-w/6*.52,.08,w*.92,.035,.3,'white',.005,tilt=('X',-.72)); [b.box((j-2)*w*.18,y-w/6*.56,.1,w*.155,.035,.26,'glass',.005,tilt=('X',-.72)) for j in range(5)]
+        b.box(0,0,-.02,w+.08,w+.08,.07,'white',.015); [ (b.cyl(x,.55,.2,.1,.5,'steel',seg=16), b.cyl(x,.55,.72,.15,.1,'steelD',r2=.05,seg=16)) for x in(-.55,.55)]
+    elif k in('h1','h2x'):
+        h=w*.46; hip(b,0,w,h,'roofB'); chim(b,-.42,.3,.15,h*1.1); dorm(b,.12,-w*.36,.12,.44,'roofB')
+    elif k=='h2':
+        h=w*.52; b.prism(0,0,0,w,w,h,'roofY','Y',.14); b.box(0,-w/2+.05,0,w*.62,.1,h*.4,'wC',.01); b.prism(0,-w/2+.05,0,w*.96,.1,h*.94,'wC','Y',0); win(b,0,-w/2-.01,h*.16,'y',.26,.3,'glassW','mustD'); flowers(b,0,-w/2-.12,h*.08,.4); [b.box(v*w*.18,-w/2-.02,.02,.05,.04,h*.5,'timber',.005) for v in(-1,1)]; chim(b,.42,.35,h*.3,h*.85); b.cyl(w*.36,-w*.1,h*.35,.07,.1,'steel',seg=10) if 0 else None
+    elif k=='h3':
+        h=.62; b.box(0,0,0,w+.16,w+.16,.05,'white',.01)
+        for i in range(6): q=w+.1-.62*(i/6)**.8*.62; b.box(0,0,.04+i*h/6,q,q,h/6+.03,'roofG',.015,taper=.97)
+        b.box(0,0,h+.02,w*.72,w*.72,.07,'white',.012); b.box(0,0,h+.08,w*.6,w*.6,.05,'slate',.01); [dorm(b,t*.42,-w*.42,.1,.4,'roofG') for t in(-1,1)]; b.box(w*.42,0,.1,.3,.46,.44,'white',.02); win(b,w*.42+.15,0,.16,'x',.24,.28); b.prism(w*.42-.05,0,.54,.5,.46,.24,'roofG','X',.06); chim(b,-.35,.35,h,.45); [b.box(v*w*.3,-w*.3,h+.12,.03,.03,.16,'dark',.003) for v in(-1,1)]; b.box(0,-w*.3,h+.27,w*.62,.025,.025,'dark',.003); b.box(w*.3,0,h+.27,.025,w*.62,.025,'dark',.003); flowers(b,-.2,-.38,h+.12,.5)
+    else:
+        rm=dict(gear='roofY',tire='roofP',bike='roofT',h0='roofT')[k]; h=w*(.46 if n==2 else .38); wm=WALL[k]; b.prism(0,0,0,w,w,h,rm,'X',.14); b.prism(w/2-.02,0,0,.06,w*.98,h*.96,wm,'X',0)
+        for v in(-1,1): beam(b,(w/2+.03,v*w*.3,.02),(w/2+.03,0,h*.72),.06,'timber' if k!='tire' else 'roofP')
+        b.box(w/2+.03,0,h*.3,.05,.3,.28,'white',.01); b.box(w/2+.05,0,h*.3+.04,.05,.22,.2,'glassW',.01)
+        chim(b,-w*.3,.22,h*.4,h*.95)
+        if k=='bike': [dorm(b,t*.78,-w*.32,h*.2,.52,'roofT','wA') for t in(-1,1)]; b.box(0,-w*.36,h*.2,.8,.3,.72,'wA',.02); b.prism(0,-w*.3,h*.2+.72,.8,.5,.34,'roofT','Y',.08); wheel(b,0,-w*.36-.2,h*.2+.4,.27,'Y','dark','red'); b.cyl(0,-w*.36-.15,h*.2+.4,.31,.02,'must','Y',bev=0) if 0 else None; [b.cyl(v*w*.46,0,h+.02,.015,.45,'white',seg=6,bev=0) for v in(-1,1)]; [b.box(v*w*.46+.13,0,h+.3,.24,.02,.15,('must','teal')[v>0],.004) for v in(-1,1)]
+        if k=='gear': b.box(.3,-.12,h*.55,.56,.56,.72,'white',.02); cornice(b,.56,h*.55+.72,'white','timber'); b.cyl(.3,-.12,h*.55+.78,.5,.52,'roofY',r2=.03,seg=4,rot=PI/4,bev=0); b.sph(.3,-.12,h*.55+1.34,.05,'copper'); b.gear(.3,-.44,h*.55+.38,.25,.06,'copper','Y',12,hole='white'); b.gear(.62,-.12,h*.55+.38,.25,.06,'copper','X',12,hole='white'); dorm(b,-.42,-w*.33,h*.18,.4,'roofY','wY')
+        if k=='tire': dorm(b,-.35,-w*.33,h*.18,.44,'roofP','wP'); [b.torus(.42,-.36,h*.55+.13*j,.23,.08,'rubber') for j in(0,1,2)]; b.box(.42,-.36,h*.3,.5,.5,.25,'white',.02)
+        if k=='h0': dorm(b,.3,-w*.33,h*.18,.46,'roofT','wA')
+    return b.mesh('r')
 def roof(n,k):
+    if k not in('wire','cabin'): return fineroof(n,k)
     b=B(); w=n-.1
     if k=='wire':
         h=w*.52; b.box(0,-w/2+.12,0,w*.98,.1,.04,'timber',.01); b.prism(0,0,0,w,w,h,'roofT','X',.17); b.box(-w*.28,.2,h*.5,.24,.24,h*.8,'stoneL',.02); b.box(-w*.28,.2,h*1.28,.32,.32,.06,'concD',.01)
@@ -129,28 +254,46 @@ def roof(n,k):
     return b.mesh('r')
 def rtree(b,x,y,z,s=1,m='lf'):
     b.cyl(x,y,z,.045*s,.5*s,'timber',seg=8,bev=0); b.sph(x,y,z+.72*s,.3*s,m,ico=2,jit=.05,seed=int(x*9+y*31)); b.sph(x+.13*s,y-.1*s,z+.58*s,.2*s,'lf2',ico=2,jit=.05,seed=3); b.cyl(x+.05*s,y-.07*s,z+.2*s,.045*s,.07*s,'white',seg=8,bev=0)
+def fence(b,x0,y0,x1,y1,z=.08,m='white'):
+    L=math.hypot(x1-x0,y1-y0); k=max(2,round(L/.17)); [b.box(x0+(x1-x0)*i/k,y0+(y1-y0)*i/k,z,.035,.035,.24,m,.006) for i in range(k+1)]; [b.box((x0+x1)/2,(y0+y1)/2,z+q,abs(x1-x0)+.03,abs(y1-y0)+.03,.03,m,.004) for q in(.08,.17)]
 def rubber(l):
-    b=B(); b.box(0,0,0,2.92,2.92,.08,'timber',.02); b.box(0,0,.05,2.76,2.76,.07,'soil',.02)
+    b=B(); b.box(0,0,0,2.94,2.94,.07,'stoneL',.02); b.box(0,0,.04,2.8,2.8,.05,'soil',.02)
+    for j in(-1,0,1): b.box(-.0,j*.9,.07,2.6,.5,.08,'soil',.04); [b.sph((i-6)*.2,j*.9+.2*(1 if i%2 else -1),.15,.05,'lf2',ico=1,jit=.2,seed=i) for i in range(13) if not(j==-1 and i>6)]
     for j in(-1,0,1):
         for i in(-1,0,1):
-            if (i,j)!=(1,-1): rtree(b,i*.9,j*.9,.1,1.0 if l==1 else .92,'lf' if (i+j)%2 else 'lf2')
-    b.box(.95,-.95,.08,.85,.8,.62,'wA',.03); b.prism(.95,-.95,.7,.85,.8,.36,'roofG','X',.09); b.box(.95,-1.36,.1,.34,.05,.44,'timber',.01); [b.cyl(.3+.2*i,-1.25,.1,.09,.2,'white',seg=12) for i in(0,1)]
+            if (i,j)!=(1,-1): rtree(b,i*.9,j*.9,.12,1.0 if l==1 else .92,'lf' if (i+j)%2 else 'lf2')
+    fence(b,-1.4,-1.42,.25,-1.42); fence(b,1.42,-.3,1.42,1.4)
+    x,y=.93,-.92; b.box(x,y,.06,.98,.92,.18,'stoneL',.02); b.box(x,y,.2,.9,.84,.6,'wA',.02); [b.box(x+u*.44,y+v*.41,.2,.08,.08,.6,'timber',.01) for u,v in((-1,-1),(1,-1),(1,1))]; b.box(x-.2,y-.43,.1,.32,.05,.52,'teal',.015); win(b,x+.2,y-.42,.36,'y',.2,.26); win(b,x+.45,y,.36,'x',.26,.28,'glassW','roofG'); flowers(b,x+.58,y,.27,.4,'x'); b.prism(x,y,.8,.9,.84,.46,'roofG','X',.13); chim(b,x-.2,y+.2,1.0,.32,s=.16); [barrel(b,.22+.0*i,-1.0-.24*i,.95) for i in(0,1)]; b.cyl(.0,-1.22,.1,.1,.2,'white',seg=14)
     for f in range(1,l):
-        z=.1+f*1.22-.1; [b.cyl(s*1.32,t*1.32,z-1.12,.06,1.15,'white',seg=8,bev=0) for s in(-1,1) for t in(-1,1)]
-        b.box(-.0,0,z,2.8,2.8,.1,'timber',.02); b.box(0,0,z+.06,2.6,2.6,.1,'soil',.02)
+        z=f*1.22; [(b.box(s*1.32,t*1.32,z-1.14,.12,.12,1.16,'white',.012),b.box(s*1.32,t*1.32,z-.12,.2,.2,.08,'white',.01)) for s in(-1,1) for t in(-1,1)]; [beam(b,(s*1.32,-1.34,z-.34),(s*1.05,-1.34,z-.04),.06,'white') for s in(-1,1)]; [beam(b,(1.34,s*1.32,z-.34),(1.34,s*1.05,z-.04),.06,'white') for s in(-1,1)]
+        b.box(0,0,z,2.84,2.84,.1,'timber',.02); b.box(0,0,z+.06,2.64,2.64,.1,'soil',.02)
         for j in(-1,0,1):
             for i in(-1,0,1): rtree(b,i*.85,j*.85,z+.12,.8,'lf2' if (i+j+f)%2 else 'lf')
-        for s in(-1,1): b.box(0,s*1.38,z+.28,2.8,.04,.05,'white',.005); b.box(s*1.38,0,z+.28,.04,2.8,.05,'white',.005)
+        fence(b,-1.4,-1.4,1.4,-1.4,z+.08); fence(b,1.4,-1.4,1.4,1.4,z+.08); r=random.Random(f); [b.sph(-1.3+.13*i,-1.45,z+.04-r.uniform(0,.22),.06,'ivy' if i%2 else 'lf2',ico=1,jit=.2,seed=i) for i in range(21)]; [b.sph(1.45,-1.3+.13*i,z+.04-r.uniform(0,.22),.06,'ivy' if i%2 else 'lf2',ico=1,jit=.2,seed=i) for i in range(21)]
     return b.mesh('rb')
 def mine(l):
-    b=B(); b.box(0,0,0,2.92,2.92,.12,'conc',.03); T=2.1+.75*(l-1)
-    for a in(-1,1):
-        for c in(-1,1): b.tube([(-.35+a*.9,.35+c*.9,.1),(-.35+a*.3,.35+c*.3,T)],.075,'timber',8)
-    for k in range(1,l+1): r=.9-.6*(k*.75)/T; z=k*.75; [b.box(-.35,.35+s*r,z,2*r,.06,.07,'timber',.01) for s in(-1,1)]; [b.box(-.35+s*r,.35,z,.06,2*r,.07,'timber',.01) for s in(-1,1)]
-    b.box(-.35,.35,T-.05,1.0,1.0,.12,'timber',.02); b.gear(-.35,.2,T+.42,.38,.12,'must','Y',12); b.prism(-.35,.35,T+.78,1.35,1.35,.48,'roofT','X',.05); [b.box(-.35+s*.55,.35,T+.05,.08,.95,.74,'timber',.01) for s in(-1,1)]; b.tube([(-.35,.35,T),(-.35,.35,.2)],.02,'dark',5); b.cyl(-.35,.35,.1,.42,.06,'dark',bev=0)
-    for f in range(l): b.box(.88,-.85,.1+f*.78,1.05,1.1,.78,('wB','wC','wA')[f],.03); b.box(.88,-.85,.84+f*.78,1.12,1.17,.07,'timber',.01); (b.box(.88,-1.42,.12,.5,.05,.56,'timber',.02) if f==0 else win(b,.88,-1.41,.3+f*.78,'y')); win(b,1.41,-.85,.3+f*.78,'x')
-    b.prism(.88,-.85,.12+l*.78,1.05,1.1,.42,'roofG','X',.1)
-    b.box(-.6,-1.05,.12,1.1,.55,.12,'timber',.01); [b.sph(-.95+.24*i,-1.05+.1*(i%2),.34,.17,'oreI',ico=1,jit=.12,seed=i) for i in range(4)]
+    # 鐵礦場：鋼造井架、雙捲揚輪、礦車軌道、磚造機房
+    b=B(); b.box(0,0,0,2.94,2.94,.1,'concD',.03); b.box(0,0,.06,2.8,2.8,.06,'conc',.02); T=2.2+.75*(l-1); X,Y=-.45,.45
+    b.box(X,Y,.1,1.35,1.35,.42,'brick',.03); [b.box(X+(((i*37)%100)/100-.5)*1.2,Y-.68,.15+.075*(i%5),.17,.02,.06,'brickL' if i%2 else 'brickD',.006) for i in range(16)]; [b.box(X+.68,Y+(((i*43)%100)/100-.5)*1.2,.15+.075*(i%5),.02,.17,.06,'brickL' if i%2 else 'brickD',.006) for i in range(16)]; b.box(X,Y,.5,1.45,1.45,.07,'white',.012); b.box(X,Y-.68,.1,.56,.05,.36,'coal',.01); b.box(X,Y-.7,.44,.7,.07,.07,'must',.01)
+    P=lambda u,v,z:(X+u*(.56-.22*(z-.5)/T),Y+v*(.56-.22*(z-.5)/T),z); n=3+l
+    for u in(-1,1):
+        for v in(-1,1): beam(b,P(u,v,.5),P(u,v,T),.12,'teal')
+    for i in range(n):
+        z0,z1=.55+(T-.55)*i/n,.55+(T-.55)*(i+1)/n
+        for u,v,q,w_ in((-1,-1,1,-1),(1,-1,1,1),(-1,1,1,1),(-1,-1,-1,1)): beam(b,P(u,v,z1),P(q,w_,z1),.075,'teal')
+        for u,v,q,w_ in((-1,-1,1,-1),(1,-1,1,1)): beam(b,P(u,v,z0),P(q,w_,z1),.05,'must'); beam(b,P(q,w_,z0),P(u,v,z1),.05,'must')
+    b.box(X,Y,T,1.05,1.05,.08,'timber',.015); fence(b,X-.5,Y-.5,X+.5,Y-.5,T+.06); fence(b,X+.5,Y-.5,X+.5,Y+.5,T+.06); [b.box(X+u*.44,Y+v*.44,T+.06,.08,.08,.82,'teal',.01) for u in(-1,1) for v in(-1,1)]; [wheel(b,X+v*.16,Y,T+.52,.33,'X','red','must') for v in(-1,1)]; [b.tube([(X+v*.16,Y+.3,T+.4),(X+v*.1,Y,.5)],.014,'dark',5) for v in(-1,1)]; b.prism(X,Y,T+.88,1.05,1.05,.46,'roofT','X',.14); b.cyl(X,Y,T+1.3,.014,.4,'dark',seg=6,bev=0); b.box(X+.14,Y,T+1.52,.26,.02,.15,'red',.004)
+    beam(b,(X-.1,Y-.4,T-.1),(X-.1+.0,-1.28,.12),.09,'teal'); beam(b,(X+.3,Y-.4,T-.1),(X+.3,-1.28,.12),.09,'teal'); [beam(b,(X-.1,Y-.4-(q)*(Y+.88),T-.1-q*(T-.22)),(X+.3,Y-.4-(q)*(Y+.88),T-.1-q*(T-.22)),.05,'teal') for q in(.25,.5,.75)]
+    x,y=.86,-.84
+    for f in range(l):
+        z=.1+f*.8; b.box(x,y,z,1.08,1.1,.8,('wB','wC','wA')[f],.02); b.box(x,y,z+.72,1.18,1.2,.07,'white',.012)
+        for j in range(5): a,c=(.17,.1) if j%2 else (.1,.17); [b.box(x+u*(.54-a/2+.015),y+v*(.55-c/2+.015),z+.02+j*.14,a+.02,c+.02,.125,'white',.01) for u,v in((-1,-1),(1,-1),(1,1))]
+        win(b,x+.54,y,z+.24,'x',.32,.36,'glassW' if f%2==0 else 'glass','roofG')
+        if f==0: b.box(x,y-.56,.1,.5,.06,.6,'white',.015); b.box(x,y-.59,.1,.42,.04,.55,'teal',.015); b.box(x,y-.615,.38,.28,.02,.2,'glassW',.008); lampw(b,x+.38,y-.55,.66)
+        else: win(b,x,y-.55,z+.24,'y',.32,.36,'glassW','roofG'); flowers(b,x,y-.67,z+.14,.46)
+    b.prism(x,y,.12+l*.8,1.08,1.1,.52,'roofG','X',.13); chim(b,x-.28,y+.25,.3+l*.8,.45,s=.18)
+    for v in(-1,1): b.box(-.72,-1.1+v*.13,.11,1.3,.035,.045,'steelD',.004)
+    [b.box(-1.3+.17*i,-1.1,.1,.07,.4,.03,'timber',.004) for i in range(8)]; b.box(-.8,-1.1,.2,.56,.36,.26,'red',.03,taper=1.15); [b.cyl(-.8+u*.18,-1.1+v*.2+.02,.19,.075,.04,'dark','Y',seg=14) for u in(-1,1) for v in(-1,1)]; [b.sph(-.8+R_.uniform(-.2,.2),-1.1+R_.uniform(-.1,.1),.48,.11,'oreI',ico=1,jit=.14,seed=i) for i in range(8)]; [b.sph(-1.15+R_.uniform(-.14,.14),-.55+R_.uniform(-.14,.14),.14+R_.uniform(0,.1),.12,'oreI',ico=1,jit=.15,seed=i) for i in range(9)]
     return b.mesh('mn')
 def cmine(l):
     # 銅礦場：石砌基座、木造井塔、水車輪式捲揚機、輸礦滑道
@@ -217,24 +360,40 @@ def balloon(i):
     for f in bm.faces: q=f.calc_center_median(); f.material_index=a if int((math.atan2(q.y,q.x)+PI)/(PI/6))%2 else c
     bm.transform(Matrix.Translation((0,0,2.3))); me=bpy.data.meshes.new('t'); bm.to_mesh(me); bm.free(); b.bm.from_mesh(me)
     b.box(0,0,0,.44,.44,.36,'wood',.04); b.box(0,0,.34,.5,.5,.05,'timber',.02); [b.tube([(u*.2,v*.2,.36),(u*.33,v*.33,1.15)],.014,'timber',5) for u in(-1,1) for v in(-1,1)]; return b.mesh('bl')
+def clock(b,x,y,z,ax,r=.36):
+    if ax=='Y': b.cyl(x,y,z,r+.1,.06,'must','Y',bev=.015); b.cyl(x,y-.03,z,r,.06,'white','Y',bev=.01); [b.box(x+math.sin(a*PI/6)*r*.8,y-.075,z+math.cos(a*PI/6)*r*.8-.02,.03,.015,.04,'dark',0) for a in range(12)]; b.box(x,y-.085,z,.035,.02,r*.68,'dark',0); b.box(x+r*.24,y-.085,z-.015,r*.5,.02,.035,'red',0)
+    else: b.cyl(x,y,z,r+.1,.06,'must','X',bev=.015); b.cyl(x+.03,y,z,r,.06,'white','X',bev=.01); [b.box(x+.105,y+math.sin(a*PI/6)*r*.8,z+math.cos(a*PI/6)*r*.8-.02,.015,.03,.04,'dark',0) for a in range(12)]; b.box(x+.115,y,z,.02,.035,r*.68,'dark',0); b.box(x+.115,y+r*.24,z-.015,.02,r*.5,.035,'red',0)
 def hall():
-    b=B(); b.box(0,0,0,3.92,3.92,.14,'conc',.03); b.box(0,-1.75,.1,1.5,.5,.1,'stoneL',.02); z=.14
-    b.box(0,.15,z,3.5,3.2,1.75,'wA',.04); b.box(0,.15,z+.9,3.58,3.28,.09,'white',.02); b.box(0,.15,z+1.7,3.66,3.36,.12,'white',.02); b.prism(0,.15,z+1.8,3.5,3.2,1.0,'roofG','X',.16)
+    b=B(); b.box(0,0,0,3.92,3.92,.12,'conc',.03); z=.12; W,D,cy=3.4,2.9,.3; F=-cy-D/2+2*cy; y0=cy-D/2; xr=W/2
+    [b.box(0,y0-.62+.14*i,.1,2.0-.16*i,.9,.06*(i+1),'stoneL',.012) for i in range(3)]
+    b.box(0,cy,z,W+.14,D+.14,.24,'stoneL',.03); [b.box((i-8)*.21,y0-.075,z+.05+.09*(i%2),.18,.03,.075,'concD' if i%3 else 'white',.01) for i in range(17)]; [b.box(xr+.075,cy+(i-6.5)*.21,z+.05+.09*(i%2),.03,.18,.075,'concD' if i%3 else 'white',.01) for i in range(14)]
+    b.box(0,cy,z+.2,W,D,1.72,'wA',.03); b.box(0,cy,z+1.0,W+.1,D+.1,.07,'white',.012); b.box(0,cy,z+1.84,W+.16,D+.16,.1,'white',.015)
+    for i in range(16): b.box((i-7.5)*.215,y0-.07,z+1.76,.09,.1,.08,'must' if i%2 else 'white',.008)
+    for i in range(13): b.box(xr+.07,cy+(i-6)*.215,z+1.76,.1,.09,.08,'must' if i%2 else 'white',.008)
+    for j in range(8):
+        a,c=(.24,.13) if j%2 else (.13,.24)
+        for sx,sy in((-1,-1),(1,-1),(1,1)): b.box(sx*(xr-a/2+.03),cy+sy*(D/2-c/2+.03),z+.24+j*.19,a+.03,c+.03,.175,'white',.015)
     for f in(0,1):
-        for i in range(5):
-            t=(i-2)*.68
-            if f==0 and i==2: b.box(t,-1.46,z,.66,.08,.78,'timber',.03); b.box(t,-1.5,z+.78,.9,.2,.1,'white',.02)
-            else: win(b,t,-1.45,z+.25+f*.85,'y',.3,.46,shut='teal')
-        for i in range(4): win(b,1.75,.15+(i-1.5)*.74,z+.25+f*.85,'x',.3,.46,shut='teal',m='glass' if i%2 else 'glassW')
-    b.box(0,-.75,z+1.7,1.25,1.25,2.0,'wB',.03); b.box(0,-.75,z+3.65,1.4,1.4,.1,'white',.02); b.cyl(0,-.75,z+3.75,.95,1.05,'roofG',r2=.03,seg=4,rot=PI/4,bev=0); b.sph(0,-.75,z+4.85,.09,'must')
-    for ax in 'YX':
-        if ax=='Y': b.gear(0,-1.4,z+3.0,.44,.08,'must','Y',14,hole='white'); b.cyl(0,-1.4,z+3.0,.33,.12,'white','Y',bev=.01); b.box(0,-1.52,z+3.0,.035,.03,.24,'dark',0); b.box(.08,-1.52,z+2.985,.17,.03,.035,'dark',0)
-        else: b.gear(.65,-.75,z+3.0,.44,.08,'must','X',14,hole='white'); b.cyl(.68,-.75,z+3.0,.33,.12,'white','X',bev=.01); b.box(.77,-.75,z+3.0,.03,.035,.24,'dark',0); b.box(.77,-.67,z+2.985,.03,.17,.035,'dark',0)
-    [ (b.cyl(s*1.6,-1.72,.1,.16,.2,'terra',r2=.2,seg=14), b.sph(s*1.6,-1.72,.42,.2,'lf',ico=2,jit=.06)) for s in(-1,1)]
+        q=z+.36+f*.8
+        for t in((-1.2,1.2) if f==0 else (-1.21,-.64,.0,.64,1.21)): win(b,t,y0,q,'y',.22 if f else .3,.46,'glassW' if (t>0)^(f>0) else 'glass','teal'); (flowers(b,t,y0-.13,q-.1,.46) if f else None)
+        for i in range(4): t=cy+(i-1.5)*.6; win(b,xr,t,q,'x',.24,.46,'glass' if (i+f)%2 else 'glassW','teal'); (flowers(b,xr+.13,t,q-.1,.46,'x') if f else None)
+    # 門廊：四根柱子與山牆
+    b.box(0,y0-.02,z+.2,1.0,.08,.86,'white',.02); [b.box(v*.23,y0-.06,z+.22,.42,.05,.76,'teal',.015) for v in(-1,1)]; [b.box(v*.23,y0-.09,z+.56,.28,.02,.32,'glassW',.01) for v in(-1,1)]; [b.sph(v*.06,y0-.11,z+.5,.025,'must') for v in(-1,1)]
+    for t in(-.72,-.3,.3,.72): b.cyl(t,y0-.42,z+.2,.085,.05,'white',seg=16); b.cyl(t,y0-.42,z+.24,.062,.84,'white',r2=.052,seg=16,bev=0); b.cyl(t,y0-.42,z+1.05,.08,.05,'white',seg=16)
+    b.box(0,y0-.26,z+1.1,1.72,.56,.12,'white',.015); [b.box(t*.17,y0-.55,z+1.06,.07,.05,.05,'must',.005) for t in range(-4,5)]; b.prism(0,y0-.26,z+1.22,1.66,.52,.42,'roofG','Y',.06); b.prism(0,y0-.55,z+1.24,1.4,.05,.32,'wA','Y',0); b.gear(0,y0-.6,z+1.36,.13,.05,'must','Y',10,hole='white')
+    b.prism(0,cy,z+1.94,W,D,1.02,'roofG','X',.18); [dorm(b,t,y0+.42,z+2.14,.5,'roofG','wA') for t in(-1.2,1.2)]; chim(b,-1.35,cy+.35,z+2.5,.75); chim(b,1.35,cy+.35,z+2.5,.75)
+    # 鐘樓
+    ty=y0+.72; b.box(0,ty,z+1.9,1.16,1.16,1.5,'wA',.02); [b.box(sx*.55,ty+sy*.55,z+1.9,.15,.15,1.5,'white',.015) for sx,sy in((-1,-1),(1,-1),(1,1))]; b.box(0,ty,z+3.36,1.34,1.34,.08,'white',.015); b.box(0,ty,z+2.52,1.24,1.24,.06,'white',.012); clock(b,0,ty-.6,z+2.98,'Y',.3); clock(b,.6,ty,z+2.98,'X',.3); win(b,0,ty-.58,z+2.06,'y',.24,.3,'glassW'); win(b,.58,ty,z+2.06,'x',.24,.3,'glassW')
+    [b.box(sx*.46,ty+sy*.46,z+3.42,.11,.11,.56,'white',.01) for sx in(-1,1) for sy in(-1,1)]; b.cyl(0,ty,z+3.52,.2,.26,'must',r2=.1,seg=20); b.sph(0,ty,z+3.52,.05,'copper'); [b.box(0,ty+v*.5,z+3.5,1.0,.03,.03,'white',.004) for v in(-1,1)]; b.box(.5,ty,z+3.5,.03,1.0,.03,'white',.004)
+    b.box(0,ty,z+3.96,1.2,1.2,.08,'white',.015); q=1.26
+    for i in range(8): u=q*(1-i/8*.9)**1.15; b.box(0,ty,z+4.03+i*.13,u,u,.15,'roofG',.012,taper=.86)
+    b.cyl(0,ty,z+5.05,.02,.42,'must',seg=6,bev=0); b.sph(0,ty,z+5.12,.07,'must'); b.box(.14,ty,z+5.34,.26,.02,.15,'red',.004)
+    for v in(-1,1): b.cyl(v*1.5,-1.68,.1,.17,.2,'terra',r2=.21,seg=16); [b.sph(v*1.5,-1.68,.4+j*.2,.2-.045*j,'lf',ico=2,jit=.07,seed=j) for j in(0,1,2)]; b.box(v*1.1,y0-.18,z,.5,.2,.14,'timber',.01); [b.sph(v*1.1+(j-2)*.1,y0-.18,z+.18,.065,('red','lf','white','lf2','must')[j],ico=1,jit=.1,seed=j) for j in range(5)]
     return b.mesh('hall')
 def fount():
-    b=B(); b.cyl(0,0,0,.98,.26,'stoneL'); b.cyl(0,0,.2,.84,.08,'glass',bev=0); b.cyl(0,0,.2,.17,.75,'white',r2=.12); b.cyl(0,0,.72,.42,.1,'stoneL',r2=.46); return b.mesh('fo')
-def geart(f): b=B(); b.gear(0,0,1.02,.5,.15,'must','Z',12,rot=f/8*PI/6); return b.mesh('gt')
+    b=B(); b.cyl(0,0,0,1.0,.1,'white',seg=48); b.cyl(0,0,.08,.93,.2,'stoneL',seg=48); b.torus(0,0,.29,.9,.05,'white',seg=48); b.cyl(0,0,.1,.84,.215,'aqua',bev=0,seg=40); [b.box(math.cos(i*PI/6)*.95,math.sin(i*PI/6)*.95,.08,.09,.09,.24,'white',.012,rot=i*PI/6) for i in range(12)]
+    b.cyl(0,0,.2,.2,.12,'white',seg=24); b.cyl(0,0,.3,.11,.36,'white',r2=.08,seg=20); b.cyl(0,0,.62,.16,.12,'white',r2=.44,seg=32); b.torus(0,0,.74,.43,.03,'white',seg=36); b.cyl(0,0,.7,.4,.055,'aqua',bev=0,seg=32); b.cyl(0,0,.7,.07,.28,'white',r2=.05,seg=14); [b.sph(math.cos(i*PI/2+.6)*.62,math.sin(i*PI/2+.6)*.62,.32,.055,'lf',(1.3,1.3,.3),ico=1) for i in range(4)]; return b.mesh('fo')
+def geart(f): b=B(); b.gear(0,0,1.04,.42,.1,'must','Z',12,rot=f/8*PI/6); b.gear(0,0,1.17,.24,.1,'copper','Z',9,rot=-f/8*2*PI/9); b.sph(0,0,1.3,.07,'must'); return b.mesh('gt')
 def limb(b,P,r,m): b.tube(P,r,m,8); [b.sph(*q,r*1.02,m) for q in(P[0],P[-1])]
 HAIR=['timber','coal','must','woodD','terra','coal']
 def body(b,x,z,c,hat,i,lean=0,arms=None,s=1):
@@ -286,16 +445,39 @@ def item(k):
     if k=='cabin': gond(b,0,0,0,'red',.62); b.tube([(0,0,.4),(0,0,.52)],.025,'dark',6)
     if k=='bike': [b.torus(x,0,.15,.13,.03,'dark','Y') for x in(-.22,.22)]; b.tube([(-.22,0,.15),(0,0,.14),(.15,0,.38),(-.08,0,.36),(-.22,0,.15)],.03,'red',6); b.tube([(.22,0,.15),(.14,0,.46),(.2,0,.5)],.03,'red',6); b.box(-.09,0,.38,.15,.09,.045,'dark',.01)
     return b.mesh('it')
-def stall(c): b=B(); b.box(0,0,0,1.1,.7,.42,'timber',.02); [b.box(-.34+.34*i,-.05,.42,.28,.46,.12,('terra','crop','must')[i],.05) for i in range(3)]; [b.cyl(s*.52,t*.32,0,.025,1.15,'white',seg=6,bev=0) for s in(-1,1) for t in(-1,1)]; awn(b,0,.16,1.18,1.3,c); return b.mesh('st')
-def lamp(): b=B(); b.cyl(0,0,0,.07,.1,'dark',seg=12); b.cyl(0,0,0,.032,1.05,'dark',seg=8,bev=0); b.box(0,0,1.05,.2,.2,.04,'dark',.01); b.box(0,0,1.09,.15,.15,.2,'glassW',.02); b.cyl(0,0,1.29,.15,.1,'dark',r2=.02,seg=4,rot=PI/4,bev=0); return b.mesh('lp')
-def pole(): b=B(); b.cyl(0,0,0,.05,2.2,'white',seg=10); b.sph(0,0,2.25,.09,'must'); return b.mesh('po')
+def stall(c):
+    b=B(); [b.cyl(u*.46,v*.36+.02,.13,.12,.04,'dark','Y',seg=18) for u in(-1,1) for v in(-1,1)]; [b.cyl(u*.46,v*.38+.02,.13,.045,.05,'must','Y',seg=10,bev=0) for u in(-1,1) for v in(-1,1)]; b.box(0,0,.16,1.14,.7,.26,'wood',.015); [b.box((i-3)*.16,-.36,.17,.14,.02,.24,'timber' if i%2 else 'wood',.006) for i in range(7)]; r=random.Random(7)
+    for i in range(3):
+        x=-.36+.36*i; b.box(x,-.12,.42,.32,.42,.07,'timber',.008); [b.sph(x+r.uniform(-.1,.1),-.12+r.uniform(-.15,.15),.52,r.uniform(.045,.06),(('red','must'),('lf2','lf'),('terra','must'))[i][j%2],ico=2) for j in range(12)]
+    [b.box(-.4+.27*i,.22,.42,.2,.2,.14+.05*(i%2),('must','teal','red','wood')[i],.02) for i in range(4)]; [b.cyl(u*.54,v*.33,.16,.022,1.05,'white',seg=8,bev=0) for u in(-1,1) for v in(-1,1)]; awn(b,0,.16,1.2,1.34,c); b.box(0,.36,1.12,1.34,.05,.14,c,.01); b.box(0,-.42,.98,.36,.03,.14,'white',.01); b.cyl(-.4,-.38,1.0,.012,.12,'dark',seg=5,bev=0); b.sph(-.4,-.38,.96,.05,'glassW'); return b.mesh('st')
+def lamp():
+    b=B(); b.cyl(0,0,0,.1,.06,'dark',seg=8); b.cyl(0,0,.05,.065,.12,'dark',r2=.04,seg=12); b.cyl(0,0,0,.028,1.06,'dark',seg=10,bev=0); b.torus(0,0,.2,.045,.014,'must',seg=14); b.torus(0,0,.92,.04,.013,'must',seg=14); b.box(0,0,.84,.26,.022,.022,'dark',.003)
+    b.box(0,0,1.06,.18,.18,.03,'dark',.008); b.box(0,0,1.09,.14,.14,.2,'glassW',.01,taper=1.25); [b.box(u*.08,v*.08,1.09,.018,.018,.2,'dark',.002) for u in(-1,1) for v in(-1,1)]; b.cyl(0,0,1.29,.17,.1,'dark',r2=.03,seg=4,rot=PI/4,bev=0); b.sph(0,0,1.41,.025,'must')
+    b.cyl(.11,0,.62,.05,.05,'timber',r2=.065,seg=10,bev=0); [b.sph(.11+.05*math.cos(i*1.6),.05*math.sin(i*1.6),.69,.045,('red','lf2','white','lf')[i],ico=1,jit=.1) for i in range(4)]; b.tube([(.11,0,.68),(.11,0,.84)],.006,'dark',4); return b.mesh('lp')
+def pole(): b=B(); b.cyl(0,0,0,.12,.1,'stoneL',seg=16); b.cyl(0,0,.08,.045,2.12,'white',r2=.032,seg=12); [b.torus(0,0,.3+i*.45,.045-.003*i,.014,'red',seg=14) for i in range(5)]; b.sph(0,0,2.25,.08,'must'); return b.mesh('po')
+def animal(i,f):
+    # 狗與貓：四條腿會走
+    c,d,s_=(('mustD','white',1.0),('white','timber',.95),('terra','white',.72),('dark','white',.72))[i]; b=B(); s=s_; cat=i>1; z=.17*s
+    b.sph(0,0,z+.07*s,.085*s,c,(1.75,.95,.95)); b.sph(.1*s,0,z+.05*s,.07*s,d,(1,.9,1)); hx=.19*s; hz=z+.17*s; b.sph(hx,0,hz,.082*s,c); b.sph(hx+.065*s,0,hz-.022*s,.042*s,d); b.sph(hx+.1*s,0,hz-.01*s,.016*s,'coal'); [b.sph(hx+.06*s,v*.035*s,hz+.025*s,.011*s,'coal') for v in(-1,1)]
+    for v in(-1,1): b.cyl(hx-.02*s,v*.05*s,hz+(.05 if cat else .03)*s,.032*s,.07*s,c if cat else 'timber',r2=.004*s if cat else .02*s,seg=8,bev=0)
+    a=(.5,0,-.5,0)[f]
+    for u,v,q in((.1,-1,1),(.1,1,-1),(-.1,-1,-1),(-.1,1,1)): x=u*s; b.tube([(x,v*.045*s,z+.03*s),(x+math.sin(a*q)*.16*s,v*.045*s,.015)],.024*s,c,7); b.sph(x+math.sin(a*q)*.16*s+.01,v*.045*s,.018,.026*s,d)
+    b.tube([(-.14*s,0,z+.1*s),(-.21*s,.0,z+.17*s),(-.22*s+.02*math.sin(f),.03*math.sin(f*1.6)*s,z+(.3 if cat else .24)*s)],.02*s,c,7); return b.mesh('an')
+def prop(k):
+    b=B()
+    if k==0: b.box(0,0,0,.62,.3,.16,'stoneL',.02); [b.sph((i-4)*.07,(i%2-.5)*.11,.2,.065,('lf','red','lf2','white','must')[i%5],ico=1,jit=.1,seed=i) for i in range(9)]
+    if k==1: barrel(b,-.12,0); b.X=Matrix.Translation((0,0,-.1)); barrel(b,-.12,0); crate(b,.14,.04,.22); crate(b,.12,.05,.15,.32); b.X=Matrix()
+    if k==2: b.cyl(0,0,0,.03,.42,'timber',seg=8,bev=0); b.box(0,0,.4,.16,.24,.16,'red',.03); b.box(.05,-.13,.44,.1,.015,.03,'must',.003)
+    if k==3: b.cyl(0,0,0,.14,.18,'terra',r2=.18,seg=16); b.sph(0,0,.34,.2,'lf',ico=2,jit=.08); [b.sph(.16*math.cos(i*1.3),.16*math.sin(i*1.3),.36+.06*(i%3),.035,'pink' if i%2 else 'white',ico=1) for i in range(7)]
+    if k==4: b.cyl(0,0,0,.34,.3,'stoneL',seg=22); b.cyl(0,0,.24,.26,.08,'aqua',bev=0,seg=20); [b.box(v*.3,0,.2,.06,.06,.6,'timber',.01) for v in(-1,1)]; b.cyl(-.26,0,.62,.04,.52,'timber','X',seg=10); b.prism(0,0,.8,.78,.5,.26,'roofT','X',.06); b.cyl(0,0,.4,.06,.1,'wood',r2=.07,seg=10); b.tube([(0,0,.5),(0,0,.62)],.01,'dark',4)
+    return b.mesh('pr')
 def rock(s):
     b=B(); r=random.Random(s)
     for i in range(5): a=r.uniform(0,6.3); d=r.uniform(.05,.3); b.sph(math.cos(a)*d,math.sin(a)*d,.06,r.uniform(.1,.2),'oreI',ico=1,jit=.16,seed=s*9+i)
     b.sph(.05,.02,.1,.23,'oreI',ico=1,jit=.16,seed=s); return b.mesh('rk')
 def crock(s): b=B(); r=random.Random(s+40); [b.sph(math.cos(i*1.3+s)*r.uniform(.05,.28),math.sin(i*1.3+s)*r.uniform(.05,.28),.06,r.uniform(.1,.2),'oreC' if i%3 else 'rock',ico=1,jit=.16,seed=s*9+i) for i in range(6)]; b.sph(.05,.02,.1,.22,'rock',ico=1,jit=.16,seed=s); return b.mesh('ck')
 def sap(s): b=B(); rtree(b,0,0,0,.62+.12*s,'lf' if s%2 else 'lf2'); return b.mesh('sp')
-def bench(): b=B(); b.box(0,0,.16,.8,.26,.05,'wood',.01); b.box(0,.14,.24,.8,.04,.2,'wood',.01); [b.box(s*.32,0,0,.05,.24,.17,'dark',.01) for s in(-1,1)]; return b.mesh('be')
+def bench(): b=B(); [b.box(0,-.1+.075*i,.17,.84,.06,.03,'wood',.008) for i in range(4)]; [b.box(0,.17+.015*i,.24+.08*i,.84,.025,.06,'wood',.008) for i in range(3)]; [(b.box(t*.34,.02,0,.04,.28,.16,'dark',.012), b.box(t*.34,.19,.16,.035,.03,.28,'dark',.008), b.box(t*.34,.0,.3,.04,.26,.025,'dark',.008), b.box(t*.34,-.11,.16,.03,.03,.15,'dark',.005)) for t in(-1,1)]; return b.mesh('be')
 if job in('b','all'):
     for k,n in dict(smelt=3,bike=3,tube=2,gear=2,tire=2,h0=2,h1=2,h2=2,h3=2,wire=2,cabin=3).items(): ms(floor(n,k,1),f'g_{k}',n,FH+.1,0); ms(roof(n,k),f'r_{k}',n,1.9 if k=='smelt' else 1.2,0); ms(floor(n,k,0),f'u{n}_{k}',n,FH,0)
     for k in('tube','gear','tire','wire'): ms(floor(3,k,0),f'u3_{k}',3,FH,0)
@@ -318,6 +500,10 @@ if job in('p','all'):
     ms(pylon(5.2),'pyA',1,5.6); ms(pylon(3.0),'pyB',1,3.4)
     for i in range(4): go.hide_render=True; shot([put(cabm(i),0,0,0)],f'cab_{i}',120,130,0,-.42)
     for i in range(3): ms(balloon(i),f'balloon_{i}',2,3.6,0)
+    two(animal,'pet',4,96,80,.12)
+    for k in range(5): ms(prop(k),f'prop_{k}',.9 if k<4 else 1.1,.6 if k<4 else 1.1)
+    for k in('leaf1','leaf2','leaf3','pink','pine','snowpine'):
+        for s in range(3): ms(bld.tree(k,s*5+1),f't_{k}_{s}',2,2.7,True,0,(1.3,1.14,1.0)[s])
     for s in range(3): ms(crock(s),f'crock_{s}',.9,.35)
     for s in range(3): ms(rock(s),f'rock_{s}',.9,.35); ms(sap(s),f'sap_{s}',.8,1.0)
 if job in('i','all'):

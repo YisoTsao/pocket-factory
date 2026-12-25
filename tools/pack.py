@@ -10,7 +10,7 @@ L=[]
 def add(n,im,ax,ay): bb=im.getchannel('A').point(lambda v:255*(v>4)).getbbox(); L.append((n,im.crop(bb),ax-bb[0],ay-bb[1]))
 for n,(w,h,ax,ay) in mt.items(): add(n,soft(Image.open(T+n+'.png')),ax,ay)
 for n,(w,h,ax,ay) in ms.items():
-    if n[:6] in('t_leaf','t_pine','t_pink'): add(n,soft(Image.open(S+n+'.png')),ax,ay)
+    if n[:6] in('t_leaf','t_pine','t_pink') and n not in mt: add(n,soft(Image.open(S+n+'.png')),ax,ay)
 IT=['ore','ingot','tube','gear','rubber','tire','bike','copper','wire','cabin']
 for n in IT:
     im=Image.open(f'{T}it_{n}.png').convert('RGBA'); bb=im.getbbox(); s=max(bb[2]-bb[0],bb[3]-bb[1]); q=Image.new('RGBA',(s,s)); q.paste(im.crop(bb),((s-bb[2]+bb[0])//2,(s-bb[3]+bb[1])//2)); q=q.resize((96,96),Image.LANCZOS); q.save(A+f'i_{n}.webp',quality=92); add('i_'+n,q,48,48)

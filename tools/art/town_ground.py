@@ -43,6 +43,50 @@ def ribbon(yc,wd,m,x0,x1,up):
 ribbon(31,2.0,'fall',-52,-25,.05); [ribbon(31+d,.16,'foam',-33,-25.5,.13) for d in(-.75,-.3,.25,.7)]
 [occ.add((i,j)) for i in range(-54,-20) for j in range(29,34)]
 fo=B(); [fo.sph(-25.9+R.uniform(-.9,.9),31+R.uniform(-1.5,1.5),-.5,R.uniform(.2,.42),'foam',ico=2,jit=.1,seed=i) for i in range(16)]; put(fo.mesh('fo'),0,0)
+# ---------- 細景：草叢、碎石、岩塊、蘆葦、睡蓮、農舍、風車 ----------
+M('gr1','#5E9E45',.9); M('gr2','#8CC25A',.9); M('gr3','#B7D672',.9); M('reed','#7E9A4A',.9); M('barnR','#C9503C',.8); M('wallC','#FBF1DC',.85); M('rfT','#E0694C',.75); M('rfB','#4C7FA6',.75); M('petal','#F7B7C5',.8); M('rkA','#A9917A',.9,noise=.12); M('rkB','#C7AE92',.9,noise=.12); M('rkG','#A6A49C',.9,noise=.1); M('cuA','#B5764A',.7,noise=.1)
+def tuft(m,sd,n=8,h=.2):
+    b=B(); q=random.Random(sd)
+    for i in range(n): a=q.uniform(0,2*PI); d=q.uniform(0,.13); b.tube([(d*math.cos(a),d*math.sin(a),0),(d*1.35*math.cos(a),d*1.35*math.sin(a),h*.55),(d*2.1*math.cos(a),d*2.1*math.sin(a),h*q.uniform(.75,1.1))],.014,m if i%2 else 'gr3',4)
+    return b.mesh('tf')
+TF=[tuft(m,i) for i,m in enumerate(('gr2','gr2','gr1','gr2'))]; RD=[tuft('reed',9+i,13,.62) for i in range(2)]
+def peb(ms,sd):
+    b=B(); q=random.Random(sd); [b.sph(q.uniform(-.26,.26),q.uniform(-.26,.26),.02,q.uniform(.035,.1),ms[i%len(ms)],(1.1,1,.7),ico=1,jit=.14,seed=sd*9+i) for i in range(7)]; return b.mesh('pb')
+PG,PC=[peb(('rkG','rkA'),i) for i in range(3)],[peb(('cuA','rkA','cuA'),i+5) for i in range(3)]
+def crag(sd):
+    b=B(); q=random.Random(sd); b.sph(0,0,.15,.52,'rkB',(1.15,.85,1.0),ico=2,jit=.17,seed=sd); [b.sph(q.uniform(-.5,.5),q.uniform(-.4,.4),q.uniform(-.1,.2),q.uniform(.2,.36),('rkA','rkB','rkG')[i%3],ico=2,jit=.17,seed=sd*7+i) for i in range(4)]; return b.mesh('cg')
+CG=[crag(i+1) for i in range(5)]
+sprout=B(); [sprout.sph(.1*math.cos(a),.1*math.sin(a),.07,.06,'gr1',(1.5,.8,.6),ico=1) for a in(0,2,4)]; SP=sprout.mesh('sp')
+lily=B(); [lily.cyl(u,v,0,q,.015,'gr1',seg=14,bev=0) for u,v,q in((0,0,.2),(.3,.12,.15),(.08,.32,.13))]; [lily.sph(.05*math.cos(a),.05*math.sin(a),.06,.05,'petal',(1,1,.8),ico=1) for a in(0,1.6,3.1,4.7)]; LY=lily.mesh('ly')
+for x,y,r_ in ORE+CU+FER:
+    for i in range(int(r_*r_*(3.0 if (x,y,r_) not in FER else 4.2))):
+        a,d=R.uniform(0,2*PI),r_*R.random()**.5*.93; u,v=x-20.5+d*math.cos(a),y-20.5+d*math.sin(a); put(SP if (x,y,r_) in FER else R.choice(PC if (x,y,r_) in CU else PG),u,v,hz(u,v),R.uniform(0,6),R.uniform(.7,1.3))
+for i in range(1900):
+    u,v=(R.uniform(-22,21),R.uniform(-22,21)) if i%5<3 else (R.uniform(-55,-29),R.uniform(-17,14)); z=hz(u,v)
+    if z>-.05 and abs(hz(u+.4,v)-z)<.12: put(R.choice(TF),u,v,z,R.uniform(0,6),R.uniform(.7,1.25))
+for i in range(170): # 兩條河的岸邊
+    v=R.uniform(-46,46); c,o=((27.5+1.7*math.sin(v/7.),2.75) if i%3 else (-24.4-.9*math.sin(v/6.+1),1.75)); u=c+R.choice((-1,1))*(o+R.uniform(-.25,.45)); z=hz(u,v)
+    if abs(v+1.5)<2.2 and i%3: continue
+    if i%4==0: put(R.choice(CG),u,v,-.62,R.uniform(0,6),R.uniform(.35,.7))
+    elif i%4==1 and i%3: put(LY,c+R.choice((-1,1))*R.uniform(1.2,1.9),v,-.53,R.uniform(0,6),R.uniform(.9,1.5))
+    elif z<.0: put(R.choice(RD),u,v,max(z,-.6),R.uniform(0,6),R.uniform(.8,1.25))
+def house(x,y,w_,d,h,rf,wall,rot=0,big=False):
+    b=B(); b.box(0,0,-.1,w_+.12,d+.12,.22,'conc',.02); b.box(0,0,.1,w_,d,h,wall,.02); b.prism(0,0,.1+h,w_,d,d*.52,rf,'X',.16); [b.box(u*w_/2,v*d/2,.1,.09,.09,h,'kerb',.01) for u in(-1,1) for v in(-1,1)]; n=max(2,int(w_/.6))
+    for i in range(n):
+        t=(i+.5)/n*w_-w_/2
+        if i==n//2: b.box(t,-d/2-.02,.1,.62 if big else .34,.05,.72 if big else .58,'kerb',.01); b.box(t,-d/2-.05,.1,.52 if big else .26,.04,.65 if big else .52,'timber',.01)
+        else: b.box(t,-d/2-.02,.42,.34,.05,.38,'kerb',.01); b.box(t,-d/2-.045,.46,.26,.03,.3,'glassW',.005)
+    b.box(w_/2+.02,0,.42,.05,.36,.38,'kerb',.01); b.box(w_/2+.045,0,.46,.03,.28,.3,'glassW',.005); b.box(-w_*.28,d*.16,.1+h,.2,.2,d*.62,'brick',.01); b.box(-w_*.28,d*.16,.1+h+d*.62,.27,.27,.06,'kerb',.01); put(b.mesh('hs'),x,y,hz(x,y),rot); [occ.add((i,j)) for i in range(int(x-w_/2)-2,int(x+w_/2)+2) for j in range(int(y-d/2)-2,int(y+d/2)+2)]
+house(48.6,-6.4,2.4,1.7,.95,'barnR','barnR',0,True); house(48.8,-1.6,1.9,1.4,.8,'rfT','wallC'); house(48.6,2.6,1.7,1.4,.8,'rfB','wallC'); house(-13.6,-26.4,2.0,1.5,.85,'rfT','wallC'); house(10.6,-26,1.8,1.4,.8,'rfB','wallC')
+def mill(x,y,s_=1.25):
+    b=B(); b.cyl(0,0,0,.72,.3,'conc',seg=24); b.cyl(0,0,.28,.62,1.7,'wallC',r2=.44,seg=24); [b.cyl(0,0,.28+q*1.7,.63-.18*q,.05,'timber',seg=24) for q in(.33,.66,.98)]; b.cyl(0,0,2.0,.54,.62,'rfT',r2=.05,seg=24); b.box(0,-.58,.2,.3,.1,.62,'timber',.02); b.box(0,-.5,1.25,.22,.12,.3,'glassW',.02); b.cyl(0,-.66,1.9,.07,.42,'timber','Y')
+    for i in range(4):
+        a=i*PI/2+.4; ux,uz=math.cos(a),math.sin(a); b.tube([(0,-.86,1.9),(ux*1.35,-.86,1.9+uz*1.35)],.03,'timber',5); bm=bmesh.new(); P=[(ux*q-uz*o,-.87,1.9+uz*q+ux*o) for q,o in((.3,0),(1.33,0),(1.33,.34),(.3,.28))]; bm.faces.new([bm.verts.new(v) for v in P]); b.add(bm,'wallC')
+    put(b.mesh('ml'),x,y,hz(x,y),0,s_); [occ.add((i,j)) for i in range(int(x)-3,int(x)+3) for j in range(int(y)-3,int(y)+2)]
+mill(41,12.2); mill(1.9,-29.4,1.15)
+hay=B(); [hay.cyl(u,v,.17,.17,.3,'wheat','X',seg=14) for u,v in((0,0),(.42,.1),(.15,.45))]; HY_=hay.mesh('hay'); [put(HY_,x,y,hz(x,y),R.uniform(0,3)) for x,y in((40.4,-9.3),(47.2,-9.2),(33.7,-2.9),(2.4,-24.4),(-5,-24.3))]
+fl=B(); [fl.box(i*.42,0,0,.05,.05,.3,'kerb',.006) for i in range(-6,7)]; [fl.box(0,0,q,5.2,.035,.04,'kerb',.004) for q in(.12,.23)]; FL=fl.mesh('fl')
+for x,y in((37,-6),(44,-6),(37,8),(44,1)): put(FL,x,y-2.95,hz(x,y-2.95)); put(FL,x+3.0,y,hz(x+3,y),PI/2)
 # 舊礦坑口與軌道
 def portal(x,y):
     b=B(); z=hz(x+2,y)
@@ -64,7 +108,13 @@ for i in range(-108,62):
             if q<.05: put(R.choice(['f_red','f_white','f_gold','f_purple']),x,y,hz(x,y),q*90,1.2)
             continue
         z=hz(x,y)
-        if z<-.1 or max(abs(hz(x+.45,y)-z),abs(hz(x,y+.45)-z))>.14: continue
+        if z<-.1: continue
+        sl=max(abs(hz(x+.45,y)-z),abs(hz(x,y+.45)-z))
+        if sl>.14:
+            if sl>.75: [put(R.choice(CG),x+R.uniform(-.5,.5),y+R.uniform(-.6,.6),max(-.5,hz(x,y)-R.uniform(.1,1.6)),R.uniform(0,6),R.uniform(.8,1.9)) for _ in range(2)]
+            elif sl>.3 and R.random()<.5: put(R.choice(CG),x,y,z-.12,R.uniform(0,6),R.uniform(.7,1.5))
+            elif sl<.3 and R.random()<.3: put(R.choice(TF),x,y,z,q*6,1.4)
+            continue
         f=float(fbm(np.array([x]),np.array([y]),.1,70,3)[0]); e=min(1,(max(abs(x+.5),abs(y+.5))-21)/8); e=e if x>-28 else min(1,.25+max(abs(x+42)-13,abs(y+1.5)-15)/9); p=(.32+.5*e) if f>.44 else .07
         if q<p: put(R.choice(['t_snowpine'] if z>7.4 else ['t_pine','t_pine','t_pine','t_leaf2'] if x<-27 else ['t_pine','t_pine','t_leaf2','t_leaf1'] if z>1 or x<-22 else ['t_leaf1','t_leaf2','t_leaf3','t_pine','t_leaf1','t_pink' if R.random()<.35 else 't_leaf3']),x,y,z-.03,q*90,R.uniform(1.0,1.6))
         elif q<p+.1: put('bush' if q<p+.05 else R.choice(['f_red','f_white','f_gold']),x,y,z,q*90,1.2)

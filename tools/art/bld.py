@@ -258,14 +258,22 @@ def slab():
 def tree(kind,seed=0):
     b=B(); R=random.Random(seed)
     if kind=='pine' or kind=='snowpine':
-        b.cyl(0,0,0,.09,.5,'woodD',bev=0,seg=10)
-        for i,(r,z,h) in enumerate(((.55,.35,.75),(.45,.75,.7),(.32,1.15,.65))):
-            b.cyl(0,0,z,r,h,'pine',r2=.03,bev=0,seg=9,rot=i*.4)
-            if kind=='snowpine': b.cyl(0,0,z+h*.42,r*.62,h*.62,'pineS',r2=.02,bev=0,seg=9,rot=i*.4)
+        b.cyl(0,0,0,.08,.5,'woodD',bev=0,seg=10); n=6
+        for i in range(n): # 一層層下垂的鋸齒針葉
+            t=i/(n-1); rr=.56*(1-t)+.13; z0=.3+t*1.18; hh=.5-.12*t; bm=bmesh.new(); k=11; top=bm.verts.new((0,0,z0+hh)); ring=[]; mid=[]
+            for j in range(k*2): a=j*PI/k+i*.7; q=rr*(1 if j%2 else .74)*R.uniform(.92,1.08); ring.append(bm.verts.new((q*math.cos(a),q*math.sin(a),z0-(.07 if j%2 else -.02)))); mid.append(bm.verts.new((q*.5*math.cos(a),q*.5*math.sin(a),z0+hh*.5)))
+            cen=bm.verts.new((0,0,z0+.06)); F1=[]; F2=[]
+            for j in range(k*2): j2=(j+1)%(k*2); F1.append(bm.faces.new((ring[j],ring[j2],mid[j2],mid[j]))); F2.append(bm.faces.new((mid[j],mid[j2],top))); F1.append(bm.faces.new((ring[j2],ring[j],cen)))
+            bmesh.ops.recalc_face_normals(bm,faces=bm.faces[:]); b.add(bm,'pineS' if kind=='snowpine' and i>0 and 0 else 'pine' if i%2 or kind=='snowpine' else 'pineD')
+            if kind=='snowpine': b.cyl(0,0,z0+hh*.42,rr*.62,hh*.62,'pineS',r2=.02,bev=0,seg=11,rot=i*.4)
     elif kind=='cactus':
         b.cyl(0,0,0,.14,1.0,'cactus',seg=14); b.sph(0,0,1.0,.14,'cactus'); b.pipe([(0,0,.45),(.35,0,.45),(.35,0,.85)],.09,'cactus'); b.pipe([(0,0,.6),(-.3,0,.6),(-.3,0,.9)],.08,'cactus'); b.sph(0,0,1.15,.07,'pink')
     else:
-        b.cyl(0,0,0,.09,.7,'woodD',r2=.06,bev=0,seg=10); b.sph(0,0,.95,.48,kind,ico=2,jit=.06,seed=seed); b.sph(.26,-.12,.82,.32,kind,ico=2,jit=.06,seed=seed+1); b.sph(-.24,.1,.86,.33,kind,ico=2,jit=.06,seed=seed+2); b.sph(-.02,-.05,1.28,.32,kind,ico=2,jit=.06,seed=seed+3)
+        b.cyl(0,0,0,.1,.18,'woodD',r2=.07,bev=0,seg=9); b.cyl(0,0,.12,.07,.62,'woodD',r2=.05,bev=0,seg=9); [b.tube([(0,0,.5),(.2*math.cos(a),.2*math.sin(a),.8)],.03,'woodD',5) for a in(.4,2.6,4.5)]
+        for i in range(15): # 一叢叢的樹冠，上層受光較亮
+            u=i/14; a=i*2.4+seed; rad=.34*math.sin(PI*(.18+.72*u)); z=.72+.74*u; m=kind if i%3 else kind+'D'; m=kind+'L' if u>.55 and i%2 else m
+            b.sph(rad*math.cos(a),rad*math.sin(a),z,R.uniform(.2,.29)*(1.05-.3*u),m,ico=2,jit=.1,seed=seed*31+i)
+        b.sph(0,0,1.02,.36,kind,ico=2,jit=.08,seed=seed)
     return b.mesh('tree_'+kind)
 def rockm(m,seed):
     b=B(); R=random.Random(seed); b.sph(0,0,.12,.38,m,(1.1,.9,.8),ico=2,jit=.13,seed=seed); b.sph(.35,-.1,.05,.2,m,ico=1,jit=.12,seed=seed+1); return b.mesh('rock_'+m)
