@@ -1,5 +1,6 @@
 // 存檔：整座小鎮是一份 JSON，寫到非最新的那一槽並讀回驗證，任何一步失敗都不會動到上一份。
 // 先用 IndexedDB；連線斷了會重新開啟，還是不行就改用 localStorage。讀檔時比較兩邊，取最新的一份。
+// 資料庫名稱沿用舊名：改掉的話，現有玩家的存檔就讀不到了
 const DB = 'pocket-factory-town', LS = 'pf-town:'
 type Slots = 'A' | 'B'
 let dbp: Promise<IDBDatabase> | null = null

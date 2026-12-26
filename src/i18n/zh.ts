@@ -1,6 +1,6 @@
 /** 繁體中文字典：玩家看得到的字都放這裡。{x} 是代入值 */
 export const zh = {
-  title: '機械小鎮', lang: '語言',
+  title: '齒輪谷', lang: '語言',
   'i.ore': '鐵礦', 'i.ingot': '鐵錠', 'i.tube': '鋼管', 'i.gear': '齒輪', 'i.rubber': '橡膠', 'i.tire': '輪胎', 'i.bike': '腳踏車', 'i.copper': '銅礦', 'i.wire': '銅線', 'i.cabin': '車廂',
   'b.mine': '鐵礦場', 'b.rubber': '膠園', 'b.smelt': '熔鐵坊', 'b.tube': '軋管坊', 'b.gear': '齒輪坊', 'b.tire': '輪胎坊', 'b.bike': '車行', 'b.copper': '銅礦場', 'b.wire': '拉線坊', 'b.cabin': '車廂廠', 'b.station': '纜車站', 'b.house': '民宅', 'b.hall': '鎮公所',
   'n.mine': '只能蓋在灰色的礦地上', 'n.rubber': '只能蓋在褐色的沃土上', 'n.smelt': '把鐵礦熔成鐵錠', 'n.tube': '把鐵錠壓成鋼管', 'n.gear': '用 2 個鐵錠做 1 個齒輪', 'n.tire': '把橡膠做成輪胎', 'n.bike': '用鋼管、齒輪和輪胎組出腳踏車', 'n.copper': '只能蓋在橘色的銅礦地上，礦地在對岸的礦山', 'n.wire': '用 2 個銅礦拉出 1 捲銅線', 'n.cabin': '用銅線、鋼管和齒輪組出纜車車廂', 'n.station': '小鎮和礦山各蓋一座，纜車就會自動來回送貨', 'n.house': '每層樓住 2 位送貨員', 'n.hall': '鎮民委託的東西都送來這裡',

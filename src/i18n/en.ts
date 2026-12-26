@@ -1,7 +1,7 @@
 import type { Key } from './zh'
 /** English dictionary. Building names are capitalised everywhere. */
 export const en: Record<Key, string> = {
-  title: 'Pocket Factory', lang: 'Language',
+  title: 'Gearvale', lang: 'Language',
   'i.ore': 'Iron Ore', 'i.ingot': 'Iron Ingots', 'i.tube': 'Steel Pipes', 'i.gear': 'Gears', 'i.rubber': 'Rubber', 'i.tire': 'Tires', 'i.bike': 'Bicycles', 'i.copper': 'Copper Ore', 'i.wire': 'Copper Wire', 'i.cabin': 'Cable Cars',
   'b.mine': 'Iron Mine', 'b.rubber': 'Rubber Grove', 'b.smelt': 'Smelter', 'b.tube': 'Pipe Mill', 'b.gear': 'Gear Workshop', 'b.tire': 'Tire Workshop', 'b.bike': 'Bicycle Shop', 'b.copper': 'Copper Mine', 'b.wire': 'Wire Mill', 'b.cabin': 'Cable Car Works', 'b.station': 'Cable Station', 'b.house': 'House', 'b.hall': 'Town Hall',
   'n.mine': 'Must be built on gray ore ground', 'n.rubber': 'Must be built on brown fertile soil', 'n.smelt': 'Smelts Iron Ore into Iron Ingots', 'n.tube': 'Rolls Iron Ingots into Steel Pipes', 'n.gear': 'Turns 2 Iron Ingots into 1 Gear', 'n.tire': 'Makes Tires from Rubber', 'n.bike': 'Assembles Bicycles from Pipes, Gears and Tires', 'n.copper': 'Must be built on orange copper ground, across the river', 'n.wire': 'Draws 2 Copper Ore into 1 Copper Wire', 'n.cabin': 'Builds Cable Cars from Wire, Pipes and Gears', 'n.station': 'Build one in town and one on the mountain to start a cable line', 'n.house': 'Each floor houses 2 Couriers', 'n.hall': 'Everything the townsfolk request is delivered here',
