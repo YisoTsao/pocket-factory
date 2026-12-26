@@ -2,7 +2,7 @@ import { ImageSource, Rectangle, Texture } from 'pixi.js'
 import atlas from '../data/atlas.json'
 export const A = atlas as unknown as { pages: number; frames: Record<string, [number, number, number, number, number, number, number]>; gw: number; gh: number; gc: number }
 export interface Spr { t: Texture; ax: number; ay: number }
-const img = (n: string) => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => i.decode().then(() => ok(i), () => ok(i)); i.onerror = () => no(new Error(`圖檔讀取失敗：${n}`)); i.src = `./a/${n}` })
+const img = (n: string) => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => i.decode().then(() => ok(i), () => ok(i)); i.onerror = () => no(new Error(`Image failed: ${n}`)); i.src = `./a/${n}` })
 export const load = async (n: string, mip = true) => new ImageSource({ resource: await img(n), autoGenerateMipmaps: mip, scaleMode: 'linear', mipmapFilter: 'linear' })
 export async function loadAll(prog: (p: number) => void): Promise<{ g: ImageSource; spr: Record<string, Spr> }> {
   const names = ['g.webp', ...Array.from({ length: A.pages }, (_, i) => `s${i}.webp`)]; let k = 0; const src = await Promise.all(names.map(async (n) => { const s = await load(n); prog(++k / names.length); return s }))

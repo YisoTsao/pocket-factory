@@ -1,7 +1,7 @@
 {
   "name": "pocket-factory-town",
   "private": true,
-  "version": "5.1.0-p2",
+  "version": "5.2.0-fix1",
   "type": "module",
   "scripts": {
     "dev": "vite",
